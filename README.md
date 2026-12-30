@@ -1,45 +1,31 @@
-# Schwag’s Den
+<h1 align="center"><img src="public/favicon.svg" width="30" alt=""> Schwag’s Den</h1>
 
-A multiplayer card room for play chips. Poker guests enter as spectators and can choose any open seat. The host can run Hold’em or four-, five-, and six-card Omaha. Blackjack has a separate table at `/blackjack`. Inactive tables expire after 30 minutes.
+<p align="center">A multiplayer card room for home games with friends.<br>Texas Hold’em, pot-limit Omaha and blackjack, all with play chips.</p>
 
-## Local setup
+<p align="center"><a href="docs/setup.md"><strong>Run locally</strong></a> &nbsp;·&nbsp; <a href="lib/engine.ts">Poker engine</a> &nbsp;·&nbsp; <a href="tests">Tests</a></p>
 
-Use Node.js 24 or later with npm. The app runs on Vinext and a Cloudflare Worker. A local D1 database holds table state. The example manifest supplies the `DB` binding without linking to a hosted project.
+![The river gives the player three aces in a sample six-player Hold’em hand. All players are fictional.](docs/table.png)
 
-Run these commands from the project root. The last command creates the schema in a fresh local database. Run it only once per database.
+## At the table
 
-```sh
-npm ci
-npm test
-npm run build
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_lethal_beyonder.sql
-```
+- **Watch first.** Open an invite, follow the action and choose any open seat. Sit down mid-hand and play on the next deal.
+- **Set the house rules.** Rotate between Hold’em and four-, five- or six-card Omaha. Add a straddle, schedule double-board bomb pots or run an all-in twice.
+- **Review a hand.** Check the action log, see how side pots were split or download a session summary. Idle tables expire after 30 minutes. Watching alone won’t keep them open.
 
-## Poker host access
+## Inside the game
 
-Poker hosting starts locked. To create a new local host key, run this command from a fresh checkout. It stores a verifier in `.dev.vars` and the private shortcut in `private/host-link.txt`. Both are ignored by Git. The command refuses to overwrite existing files.
+The React client and TypeScript game engine run on Vinext, Cloudflare Workers and D1.
 
-```sh
-node --input-type=module -e '
-import {randomBytes, createHash} from "node:crypto"
-import {mkdirSync, writeFileSync, existsSync} from "node:fs"
-const token = randomBytes(32).toString("hex")
-const hash = createHash("sha256").update(token).digest("hex")
-const link = "private/host-link.txt"
-if (existsSync(".dev.vars") || existsSync(link)) throw Error("Local setup already exists")
-mkdirSync("private", {recursive:true, mode:0o700})
-const options = {flag:"wx", mode:0o600}
-writeFileSync(link, "http://127.0.0.1:5173/#host=" + token + "\n", options)
-writeFileSync(".dev.vars", "HOST_SHA256=" + hash + "\n", options)
-'
-```
+| Table event | What the code does |
+| --- | --- |
+| Two players pick the same seat | The [table API](app/api/table/route.ts) checks the saved revision before writing and rechecks the seat if another move landed first. |
+| A spectator joins mid-hand | The [game engine](lib/engine.ts) builds a separate view that hides unrevealed hole cards, seat keys, chat and private stats. |
+| Players reveal their hands after an all-in | A [Web Worker](lib/odds-worker.ts) calculates [equity](lib/odds.ts) across the remaining boards for each pot. |
 
-Start the server with `npm run dev -- --hostname 127.0.0.1`. Open the shortcut privately on the host’s device. The browser stores host access locally. Use the invite button to share a guest link.
+The [hand evaluator tests](tests/poker.mjs) check all 2,598,960 five-card combinations and 7,462 distinct hand ranks. The suite also covers [spectator privacy](tests/spectator.mjs), [idle resets](tests/idle.mjs) and [sound timing](tests/sound.mjs).
 
-For deployment, use a separate random 32-byte token encoded as lowercase hex. Set the Worker secret `HOST_SHA256` to the lowercase SHA-256 digest of that hex **text**. The optional `SECONDARY_HOST_SHA256` allows a second host key. Keep the tokens, verifiers, local database, and deployment-specific `.openai/hosting.json` out of Git.
+## Get started
 
-## Testing and credits
+With Node.js 24 or later, run `npm ci` and `npm test`. Follow the [local setup guide](docs/setup.md) to initialize a fresh database and create your own host key.
 
-`npm test` runs local poker, seating, audio, idle reset, and host access tests. The separate `tests/live.mjs` script changes table state and requires a disposable test environment.
-
-See [audio credits](public/audio-credits.txt) and the [Manrope license](public/manrope-license.txt).
+[Audio credits](public/audio-credits.txt) · [Manrope license](public/manrope-license.txt)
