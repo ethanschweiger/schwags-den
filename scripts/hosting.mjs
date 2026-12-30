@@ -49,7 +49,7 @@ function local() {
   wrangler(["dev", "--local", "--config", localConfig, "--ip", "127.0.0.1", "--port", "5173", "--inspector-port", "0"])
 }
 
-function prepare() {
+function prepare(publish = false) {
   mkdirSync("private", {recursive: true, mode: 0o700})
   // Persist the random name before provisioning so retries reuse the same database.
   const file = "private/cloud-name.txt"
@@ -70,16 +70,16 @@ function prepare() {
     if (previous.name !== name || previous.d1_databases[0].database_id !== db.uuid)
       throw Error("The selected database changed. Check the signed-in account.")
   }
-  const config = {...base, name, workers_dev: true,
+  const config = {...base, name, workers_dev: publish, preview_urls: false,
     d1_databases: [{binding: "DB", database_name: name, database_id: db.uuid}]}
   writeFileSync(cloudConfig, JSON.stringify(config, null, 2) + "\n", {mode: 0o600})
   wrangler(["d1", "migrations", "apply", "DB", "--remote", "--config", cloudConfig])
   console.log("Database ready. Setup does not publish the game.")
 }
 
-function deploy() {
+function deploy(publish) {
   if (!existsSync(cloudConfig)) throw Error("Run npm run cloud:setup first.")
-  prepare()
+  prepare(publish)
   const {name} = JSON.parse(readFileSync(cloudConfig, "utf8"))
   const tokenFile = "private/cloud-host-key.txt"
   const verifierPath = "private/cloud-secrets.json"
@@ -93,6 +93,10 @@ function deploy() {
   // Only the verifier goes to the Worker. Never put the host key on the command line.
   writeFileSync(verifierPath, JSON.stringify({HOST_SHA256: verifier(key)}), {mode: 0o600})
   const output = wrangler(["deploy", "--config", cloudConfig, "--secrets-file", verifierPath], true)
+  if (!publish) {
+    console.log("Worker staged with its public route and preview URLs disabled.")
+    return
+  }
   const url = output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\b/g)
     ?.find(value => new URL(value).hostname.split(".")[0] === name)
   if (!url) throw Error("Worker uploaded. Check the workers.dev route in Cloudflare before sharing.")
@@ -104,5 +108,6 @@ function deploy() {
 if (target === "local") local()
 else if (target === "check") wrangler(["deploy", "--dry-run", "--config", localConfig])
 else if (target === "setup") prepare()
-else if (target === "deploy") deploy()
-else throw Error("Expected local, check, setup or deploy.")
+else if (target === "stage") deploy(false)
+else if (target === "deploy") deploy(true)
+else throw Error("Expected local, check, setup, stage or deploy.")

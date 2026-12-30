@@ -15,6 +15,7 @@
     "check": "npm run typecheck && npm test && npm run build && node scripts/hosting.mjs check",
     "cloud:login": "wrangler login --scopes account:read user:read workers_scripts:write d1:write",
     "cloud:setup": "node scripts/hosting.mjs setup",
+    "cloud:stage": "npm run check && node scripts/hosting.mjs stage",
     "deploy": "npm run check && node scripts/hosting.mjs deploy"
   },
   "dependencies": {

@@ -28,6 +28,10 @@ npm run cloud:setup
 
 Setup creates a dedicated D1 database with a random name and applies the schema. It leaves the site offline. Running setup again reuses the same database. Local games and host keys stay on this computer.
 
+### Stage offline
+
+Run `npm run cloud:stage` to upload the tested build and connect D1 with the Worker’s public route and preview URLs disabled. This creates a separate poker host key on this computer. Only its verifier goes to Cloudflare. The staging command uses the same Worker and database as a later launch.
+
 ### Publish when ready
 
 ```sh
@@ -38,7 +42,7 @@ This runs the checks, applies pending migrations, and publishes the Worker and s
 
 Anyone who knows the public URL can open the lobby, watch an active hand and choose an open seat. Blackjack has an open dealer seat. Poker hosting requires the separate host link. Treat that link as a password. Share only the invite link copied from the game.
 
-To take the game offline, disable the Worker’s public route under **Workers & Pages → your Worker → Settings → Domains & Routes**. Preview URLs are disabled by the configuration. A later `npm run deploy` re-enables the public route.
+To take the game offline again, run `npm run cloud:stage`. This keeps the database and disables the default public route. If you added custom domains or routes independently, remove those in the Cloudflare dashboard as well. A later `npm run deploy` re-enables the default public route.
 
 ### Usage limits
 
