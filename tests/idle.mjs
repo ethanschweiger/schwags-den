@@ -24,7 +24,8 @@ function setup(t){
   t.mock.method(Date,"now",()=>time)
   const sqlite=new DatabaseSync(":memory:")
   t.after(()=>sqlite.close())
-  sqlite.exec(readFileSync(new URL("../drizzle/0000_lethal_beyonder.sql",import.meta.url),"utf8"))
+  sqlite.exec(readFileSync(new URL("../migrations/0001_rooms.sql",import.meta.url),"utf8"))
+  sqlite.exec(readFileSync(new URL("../migrations/0002_lobby.sql",import.meta.url),"utf8"))
   env.DB={
     prepare(sql){
       const stmt=sqlite.prepare(sql)

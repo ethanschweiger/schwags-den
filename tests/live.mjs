@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import {defaultConfig as config} from "../lib/shared.ts"
 const url=process.argv[2]||'http://127.0.0.1:5173'
+assert.match(url,/^http:\/\/(127\.0\.0\.1|localhost):\d+$/,"Use an isolated local test instance")
 const keys=Array.from({length:7},()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''))
 let code=""
 async function rpc(i,type,params={},bad=false){
- const res=await fetch(url+'/api/table',{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,code,key:keys[i],...params})})
+ const res=await fetch(url+'/api/table',{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({type,code,key:keys[i],...params})})
  const data=await res.text()
- if(res.ok===bad)throw Error("Unexpected "+res.status+" for "+type+" "+data.slice(0,180))
+ if(res.ok===bad)throw Error("Unexpected "+res.status+" for "+type)
  return JSON.parse(data)
 }
 const owner=process.env.TEST_OWNER

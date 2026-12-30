@@ -2,6 +2,7 @@
 import oddsWorkerURL from "../lib/odds-worker.ts?worker&url"
 import {Component} from "react"
 import {IdleWarning} from "./IdleWarning"
+import {startPolling} from "../lib/polling"
 import {IDLE_MINUTES} from "../lib/idle"
 import {Card,Personal} from "./Personal"
 import {playHits,rabbitDelay,setVolume,silence,soundVolume,tableSounds,unlock,type Effect} from "../lib/table-sound"
@@ -374,8 +375,9 @@ function Table({s,send,open,busy,offset,watchName}:{s:State,send:SendFn,open:(p:
 }
 
 function fresh(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("")}
-async function api(data:Partial<Command>){
- const res=await fetch("/api/table",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),cache:"no-store",signal:AbortSignal.timeout(12000)})
+async function api(data:Partial<Command>,signal?:AbortSignal){
+ const timeout=AbortSignal.timeout(12000)
+ const res=await fetch("/api/table",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout})
  const body=await res.json() as State & {same?:boolean,left?:boolean,error?:string}
  if(!res.ok)throw new Error(body.error||"Could not reach the table.")
  return body
@@ -426,26 +428,27 @@ export default function Page(){
  claiming.current=true;localStorage.setItem("sd-owner",fragment)
  history.replaceState(null,"","/")
  }
- return()=>{window.removeEventListener("pointerdown",unlock);window.removeEventListener("click",unlock);window.removeEventListener("keydown",unlock)}
+ return()=>{clearTimeout(tm.current);window.removeEventListener("pointerdown",unlock);window.removeEventListener("click",unlock);window.removeEventListener("keydown",unlock)}
  },[])
  useEffect(()=>{
  if(s?.code)return
- let stopped=false,task=0
- async function discover(){
+ return startPolling("lobby",async signal=>{
+ const stale=()=>signal.aborted||!!state.current||pending.current
+ if(stale())return
  try{
  const owner=localStorage.getItem("sd-owner")||undefined
- const data=await api({type:"lobby",key:fresh(),owner}) as State&{hostAllowed:boolean}
- if(stopped||state.current)return
+ const data=await api({type:"lobby",key:fresh(),owner},signal) as State&{hostAllowed:boolean}
+ if(stale())return
  let legacy=new URLSearchParams(location.search).get("room")?.toUpperCase()
  if(legacy&&legacy!==data.code){
-   try{await api({type:"seats",code:legacy,key:fresh()})}
+   try{await api({type:"seats",code:legacy,key:fresh()},signal)}
    catch(e){
      if(!/has closed|No table|valid six-character/.test((e as Error).message))throw e
-     if(stopped||state.current)return
+     if(stale())return
      localStorage.removeItem("rc-"+legacy);sessionStorage.removeItem("watch-"+legacy)
      history.replaceState(null,"","/");legacy=undefined
    }
-   if(stopped||state.current)return
+   if(stale())return
  }
  const code=legacy||data.code
  allow(data.hostAllowed)
@@ -458,13 +461,14 @@ export default function Page(){
  if(saved||restore||watching){
  const keyNow=restore||!saved?fresh():saved
  try{
- const r=await api({type:restore?"restore":saved?"sync":"watch",key:keyNow,code,owner:restore?owner:undefined})
- if(stopped||state.current)return
+ const r=await api({type:restore?"restore":saved?"sync":"watch",key:keyNow,code,owner:restore?owner:undefined},signal)
+ if(stale())return
  claiming.current=false;key.current=keyNow
  if(r.spectator)setWatchName(watching!)
  else{sessionStorage.removeItem("watch-"+code);localStorage.setItem("rc-"+code,keyNow)}
- apply(r);return
+ apply(r);onlineSet(true);return
  }catch(e){
+ if(stale())return
  if(/no longer seated|has closed|No table/.test((e as Error).message)){
  localStorage.removeItem("rc-"+code);sessionStorage.removeItem("watch-"+code)
  if(legacy)history.replaceState(null,"","/")
@@ -473,34 +477,41 @@ export default function Page(){
  }
  }
  onlineSet(true)
- }catch{onlineSet(false)}
- if(!stopped)task=window.setTimeout(discover,3500)
+ }catch{
+ if(!stale())onlineSet(false)
+ return false
  }
- discover()
- return()=>{stopped=true;clearTimeout(task)}
+ })
  },[s?.code])
  const code=s?.code
+ const mode=s?.spectator?"spectator":s?.host===s?.me?"host":"poker"
  useEffect(()=>{
  if(!code)return
- let ended=false,id=0
- async function poll(){
- if(ended||!state.current)return
+ return startPolling(mode,async signal=>{
+ const active=state.current
+ if(!active||active.code!==code||pending.current)return
+ const stale=()=>signal.aborted||state.current?.code!==code||state.current.spectator!==active.spectator
  try{
- const r=await api({type:state.current.spectator?"watch":"sync",key:key.current,code,rev:state.current.rev})
- if(ended||!state.current)return
+ const r=await api({type:active.spectator?"watch":"sync",key:key.current,code,rev:active.rev},signal)
+ if(stale())return
  if(!r.same)apply(r)
  onlineSet(true)
  }catch(e){
- if(ended||!state.current)return
+ if(stale())return
  const msg=(e as Error).message
- if(/no longer seated|has closed|No table/.test(msg)){reset(state.current.code);notify(msg);return}
+ if(/no longer seated|has closed|No table/.test(msg)){reset(code);notify(msg);return}
  onlineSet(false)
+ return false
  }
- if(!ended)id=window.setTimeout(poll,document.hidden?2400:850)
+ },{
+ immediate:false,
+ wakeIn:()=>{
+   const current=state.current
+   const end=current?.hand?.until||current?.auto
+   if(end&&!current?.spectator)return end-Date.now()-offset.current
  }
- id=window.setTimeout(poll,700)
- return()=>{ended=true;clearTimeout(id)}
- },[code])
+ })
+ },[code,mode])
  const send:SendFn=async data=>{
  if(pending.current)return false
  if(s?.spectator&&data.type==="leave"){reset(s.code);return true}

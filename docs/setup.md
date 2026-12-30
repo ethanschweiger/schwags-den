@@ -1,45 +1,55 @@
-# Run Schwag’s Den locally
+# Running Schwag’s Den
 
 [Back to the project](../README.md)
 
-## Local setup
+## On your computer
 
-Use Node.js 24 or later with npm. The app runs on Vinext and a Cloudflare Worker. A local D1 database holds table state. The example manifest supplies the `DB` binding without linking to a hosted project.
+Install Node.js 24 or later. From the project directory, run `npm ci` once, then `npm run dev`. This builds the app, initializes a local D1 database and serves the game on this computer. No cloud account is needed.
 
-Run these commands from the project root. The last command creates the schema in a fresh local database. Run it only once per database.
+1. Open the URL in `private/host-link.txt` to create a poker table.
+2. In a separate browser profile or private window, open [the local guest lobby](http://127.0.0.1:5173/). Join as a spectator and pick an open seat.
+3. In the host window, choose **Players**, give both seats chips and start the game. [Blackjack](http://127.0.0.1:5173/blackjack) has its own table.
+4. Stop the server with Ctrl+C. Run `npm run dev` again after client changes.
+
+The local key survives restarts. If you already have a `.dev.vars` file, the startup script preserves it. Use the matching host link from your existing setup. Local database state stays in `.wrangler/`.
+
+## Cloudflare Free
+
+Use a [Cloudflare account](https://developers.cloudflare.com/fundamentals/account/create-account/) on the Workers Free plan. Choose a neutral subdomain under Workers & Pages when prompted. The account subdomain appears in the guest URL. The included Workers subdomain is sufficient for this setup.
+
+### Prepare the database
+
+Run these commands from the same checkout. Complete the browser login for the account you intend to use.
 
 ```sh
-npm ci
-npm test
-npm run build
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_lethal_beyonder.sql
+npm run cloud:login
+npm run cloud:setup
 ```
 
-## Poker host access
+Setup creates a dedicated D1 database with a random name and applies the schema. It leaves the site offline. Running setup again reuses the same database. Local games and host keys stay on this computer.
 
-Poker hosting starts locked. To create a new local host key, run this command from a fresh checkout. It stores a verifier in `.dev.vars` and the private shortcut in `private/host-link.txt`. Both are ignored by Git. The command refuses to overwrite existing files.
+### Publish when ready
 
 ```sh
-node --input-type=module -e '
-import {randomBytes, createHash} from "node:crypto"
-import {mkdirSync, writeFileSync, existsSync} from "node:fs"
-const token = randomBytes(32).toString("hex")
-const hash = createHash("sha256").update(token).digest("hex")
-const link = "private/host-link.txt"
-if (existsSync(".dev.vars") || existsSync(link)) throw Error("Local setup already exists")
-mkdirSync("private", {recursive:true, mode:0o700})
-const options = {flag:"wx", mode:0o600}
-writeFileSync(link, "http://127.0.0.1:5173/#host=" + token + "\n", options)
-writeFileSync(".dev.vars", "HOST_SHA256=" + hash + "\n", options)
-'
+npm run deploy
 ```
 
-Start the server with `npm run dev -- --hostname 127.0.0.1`. Open the shortcut privately on the host’s device. The browser stores host access locally. Use the invite button to share a guest link.
+This runs the checks, applies pending migrations, and publishes the Worker and static files. It prints the guest URL and writes the private poker host link to `private/cloud-host-link.txt`. Reuse this checkout for updates. A GitHub push alone does not deploy the game.
 
-For deployment, use a separate random 32-byte token encoded as lowercase hex. Set the Worker secret `HOST_SHA256` to the lowercase SHA-256 digest of that hex **text**. The optional `SECONDARY_HOST_SHA256` allows a second host key. Keep the tokens, verifiers, local database, and deployment-specific `.openai/hosting.json` out of Git.
+Anyone who knows the public URL can open the lobby, watch an active hand and choose an open seat. Blackjack has an open dealer seat. Poker hosting requires the separate host link. Treat that link as a password. Share only the invite link copied from the game.
 
-## Test a game
+To take the game offline, disable the Worker’s public route under **Workers & Pages → your Worker → Settings → Domains & Routes**. Preview URLs are disabled by the configuration. A later `npm run deploy` re-enables the public route.
 
-Open the host link and create a table. Use a second browser profile or private window at `http://127.0.0.1:5173/` to join as a guest. Choose an open seat. From the host window, open **Players**, give both seats chips, and start the game.
+### Usage limits
 
-Use `npm test` for the local suite. The separate `tests/live.mjs` script changes table state. Run it only against a disposable test environment.
+Cloudflare currently allows [100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/pricing/) on its Free plan. Static assets are served directly. Game actions and refreshes reach the Worker. Six active players polling every 1.8 seconds for four hours use about 48,000 refresh requests before moves, spectators and other traffic. The quota is shared across the account.
+
+[D1 has separate limits](https://developers.cloudflare.com/d1/platform/pricing/) on reads, writes and storage. Free limits can interrupt play. Check usage in the dashboard before long sessions. Hosting terms can change.
+
+## Private files
+
+Keep `private/`, `.dev.vars`, `wrangler.cloud.json` and `.wrangler/` out of Git and public storage. Back up the first three securely before changing computers. The generated configuration contains the database ID. The Worker receives a SHA-256 verifier of the cloud host key. Only `dist/` is served as static files.
+
+## Tests
+
+`npm test` runs local tests with synthetic data. `npm run check` also checks TypeScript, builds the client and runs a Wrangler dry run. The separate `tests/live.mjs` script changes table state and requires a disposable loopback server and its matching `TEST_OWNER` key.

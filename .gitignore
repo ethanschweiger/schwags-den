@@ -11,10 +11,6 @@
 
 # Generated builds and framework state
 /dist/
-/.next/
-/.vinext/
-/out/
-next-env.d.ts
 *.tsbuildinfo
 
 # Test output
@@ -46,7 +42,10 @@ yarn-error.log*
 
 # Keep deployment identity, local keys and host shortcuts private
 /.openai/*
-!/.openai/hosting.example.json
+/wrangler*.json
+/wrangler.*.jsonc
+/wrangler*.toml
+/.cloudflare/
 *.key
 *.p12
 *.pfx

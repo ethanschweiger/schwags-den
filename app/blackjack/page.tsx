@@ -1,6 +1,7 @@
 "use client"
 import {useState,useRef,useEffect} from "react"
 import {IdleWarning} from "../IdleWarning"
+import {startPolling} from "../../lib/polling"
 import {IDLE_MINUTES} from "../../lib/idle"
 import {Card} from "../Personal"
 import {money,cents,value} from "../../lib/shared"
@@ -16,29 +17,35 @@ export default function Blackjack(){
  const [s,show]=useState<BJView|null>(null),[name,rename]=useState(""),[bet,wager]=useState("5"),[busy,lock]=useState(false),[msg,note]=useState(""),[edit,manage]=useState(false)
  const key=useRef(""),pending=useRef(false),timer=useRef(0)
  function toast(t:string){note(t);clearTimeout(timer.current);timer.current=window.setTimeout(()=>note(""),3200)}
- async function send(type:string,extra:Partial<BJAction>={}){
+ // A sync that started before a seat change must not undo the new seat.
+ const generation=useRef(0)
+ async function send(type:string,extra:Partial<BJAction>={},signal?:AbortSignal){
   const sync=type==="sync"
   if(pending.current||!key.current)return
-  if(!sync)pending.current=true
-  if(!sync)lock(true)
+  if(!sync){pending.current=true;lock(true);generation.current++}
+  const request=generation.current
+  const stale=()=>signal?.aborted||request!==generation.current
   try{
-   const res=await fetch("/api/blackjack",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(9000),body:JSON.stringify({key:key.current,type,rev:s?.rev,name,...extra})})
+   const timeout=AbortSignal.timeout(9000)
+   const body=sync?{key:key.current,type}:{key:key.current,type,rev:s?.rev,name,...extra}
+   const res=await fetch("/api/blackjack",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout,body:JSON.stringify(body)})
    const data=await res.json() as BJView&{error?:string}
-   if(data.error){toast(data.error);return}
+   if(stale())return
+   if(!res.ok||data.error){toast(data.error||"Reconnecting to blackjack…");return false}
    show(prev=>prev&&prev.rev>data.rev?prev:data)
    if(data.cleared){manage(false);wager("5");toast("Idle table reset. Take a seat to play again.")}
    if(!sync){manage(false);if(type==="dealer"||type==="player")localStorage.setItem("bj-name",name)}
-  }catch{toast("Reconnecting to blackjack…")}
-  finally{if(!sync){pending.current=false;lock(false)}}
+  }catch{if(!stale())toast("Reconnecting to blackjack…");return false}
+  finally{if(!sync&&!stale()){pending.current=false;lock(false)}}
  }
  useEffect(()=>{
   key.current=localStorage.getItem("bj-seat")||crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","")
   localStorage.setItem("bj-seat",key.current)
   rename(localStorage.getItem("bj-name")||localStorage.getItem("rc-name")||"")
-  void send("sync")
-  const id=setInterval(()=>send("sync"),1200)
-  return()=>clearInterval(id)
+  return()=>{generation.current++;clearTimeout(timer.current)}
  },[])
+ const mode=s?.me?"blackjack":s?.dealer||s?.seats.length?"spectator":"lobby"
+ useEffect(()=>startPolling(mode,signal=>send("sync",{},signal),{immediate:!s}),[mode])
  const dealer=!!s?.me&&s.me===s.dealer?.id
  const me=s?.seats.find(p=>p.id===s.me)
  const turn=s?.seats.find(p=>p.id===s.turn)

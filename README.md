@@ -2,7 +2,7 @@
 
 <p align="center">A multiplayer card room for home games with friends.<br>Texas Hold’em, pot-limit Omaha and blackjack, all with play chips.</p>
 
-<p align="center"><a href="docs/setup.md"><strong>Run locally</strong></a> &nbsp;·&nbsp; <a href="lib/engine.ts">Poker engine</a> &nbsp;·&nbsp; <a href="tests">Tests</a></p>
+<p align="center"><a href="docs/setup.md"><strong>Run locally</strong></a> &nbsp;·&nbsp; <a href="docs/setup.md#cloudflare-free">Host on Cloudflare</a> &nbsp;·&nbsp; <a href="lib/engine.ts">Poker engine</a> &nbsp;·&nbsp; <a href="tests">Tests</a></p>
 
 ![The river gives the player three aces in a sample six-player Hold’em hand. All players are fictional.](docs/table.png)
 
@@ -14,7 +14,7 @@
 
 ## Inside the game
 
-The React client and TypeScript game engine run on Vinext, Cloudflare Workers and D1.
+Vite builds the React client as static files. A [Cloudflare Worker](worker/index.ts) runs the TypeScript game engine for the poker and blackjack APIs. D1 stores the table state. [Polling](lib/polling.ts) slows down for spectators and pauses in hidden tabs unless a seat needs a heartbeat.
 
 | Table event | What the code does |
 | --- | --- |
@@ -26,6 +26,13 @@ The [hand evaluator tests](tests/poker.mjs) check all 2,598,960 five-card combin
 
 ## Get started
 
-With Node.js 24 or later, run `npm ci` and `npm test`. Follow the [local setup guide](docs/setup.md) to initialize a fresh database and create your own host key.
+Use Node.js 24 or later. From a fresh clone, run the following commands.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL in `private/host-link.txt` to host a local poker game. Use the [setup guide](docs/setup.md) for multiplayer testing, deployment and free plan limits. Run `npm run check` to test the game and verify the deployment bundle without publishing.
 
 [Audio credits](public/audio-credits.txt) · [Manrope license](public/manrope-license.txt)
