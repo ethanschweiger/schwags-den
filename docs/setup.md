@@ -58,6 +58,8 @@ Keep `private/`, `.dev.vars`, `wrangler.cloud.json` and `.wrangler/` out of Git 
 
 ## Tests
 
-`npm test` runs local tests with synthetic data. `npm run check` also checks TypeScript, builds the client and runs a Wrangler dry run.
+`npm test` runs local tests with synthetic data. `npm run check` also checks Prettier formatting, Oxlint and TypeScript, builds the client and runs a Wrangler dry run.
+
+Run `npm run format` to apply formatting. GitHub Actions runs `npm ci` and `npm run check` on Node 24 for pushes and pull requests. The workflow has read-only repository permissions and no deployment step.
 
 For integration tests, use an empty, disposable loopback server and set `TEST_OWNER` to its local host key. Both scripts change table state. Run `node tests/realtime.mjs` to exercise WebSocket updates, private cards, reconnection, turn expiry and blackjack. Run `node tests/live.mjs` to test six-player scenarios through the HTTP API.

@@ -2,7 +2,7 @@
 
 <p align="center">A multiplayer card room for home games with friends.<br>Texas Hold’em, pot-limit Omaha and blackjack, all with play chips.</p>
 
-<p align="center"><a href="docs/setup.md"><strong>Run locally</strong></a> &nbsp;·&nbsp; <a href="docs/setup.md#cloudflare-free">Host on Cloudflare</a> &nbsp;·&nbsp; <a href="lib/engine.ts">Poker engine</a> &nbsp;·&nbsp; <a href="tests">Tests</a></p>
+<p align="center"><a href="docs/setup.md"><strong>Run locally</strong></a> &nbsp;·&nbsp; <a href="docs/setup.md#cloudflare-free">Host on Cloudflare</a> &nbsp;·&nbsp; <a href="docs/architecture.md">Architecture</a> &nbsp;·&nbsp; <a href="lib/engine.ts">Poker engine</a> &nbsp;·&nbsp; <a href="tests">Tests</a></p>
 
 ![The river gives the player three aces in a sample six-player Hold’em hand. All players are fictional.](docs/table.png)
 
@@ -23,7 +23,7 @@ The React client connects over [WebSockets](lib/socket.ts) through a [Cloudflare
 | A connection drops during a bet | The client reconnects and requests the latest view for that seat. It never resends a bet automatically. |
 | Players reveal their hands after an all-in | A [Web Worker](lib/odds-worker.ts) calculates [equity](lib/odds.ts) across the remaining boards for each pot. |
 
-The [hand evaluator tests](tests/poker.mjs) check all 2,598,960 five-card combinations and 7,462 distinct hand ranks. The suite also covers [spectator privacy](tests/spectator.mjs), [idle resets](tests/idle.mjs) and [sound timing](tests/sound.mjs).
+The [hand evaluator tests](tests/poker.mjs) check all 2,598,960 five-card combinations and 7,462 distinct hand ranks. The suite also covers [blackjack payouts](tests/blackjack.mjs), [side games](tests/side-games.mjs), [spectator privacy](tests/spectator.mjs), [idle resets](tests/idle.mjs) and [sound timing](tests/sound.mjs).
 
 ## Get started
 
