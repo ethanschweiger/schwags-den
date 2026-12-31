@@ -1,0 +1,114 @@
+import { IDLE_MINUTES } from "../../lib/idle.ts"
+import { type Panel } from "./types.ts"
+import { X } from "lucide-react"
+import { type ReactNode, useRef, useEffect } from "react"
+
+const title = {
+  sounds: "Table sounds",
+  name: "Your table name",
+  help: "How to play",
+  settings: "Table settings",
+  players: "Players & stacks",
+  stats: "Session stats",
+  log: "Table history",
+  invite: "Invite friends",
+  leave: "Leave table",
+  void: "Void this hand?",
+  chat: "Table chat",
+  profile: "Pick an avatar",
+}
+
+export function Modal({
+  name,
+  close,
+  children,
+}: {
+  name: Exclude<Panel, "">
+  close: () => void
+  children: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = dialog.current!
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={title[name]}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === dialog.current) close()
+      }}
+    >
+      <div className={"modal " + name}>
+        <div className="row apart">
+          <h2>{title[name]}</h2>
+          <button type="button" className="icon" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+export function Help() {
+  return (
+    <div className="helpText">
+      <strong>Start a private game</strong>
+      <p>
+        Host a table, share the site link, then set each player’s stack in Players. At least two
+        players need chips. All chips are for play only.
+      </p>
+      <strong>Take a seat</strong>
+      <p>
+        Guests watch first. Choose an open seat on the table to play. If a hand is underway, you’ll
+        join the next deal after the host sets your stack.
+      </p>
+      <strong>Idle tables</strong>
+      <p>
+        After {IDLE_MINUTES} minutes without player or host actions, the game and its history are
+        cleared. Watching or leaving a tab open won’t keep a table active. During a break, use Keep
+        table open when the warning appears.
+      </p>
+      <strong>Texas Hold’em</strong>
+      <p>
+        Use the best five cards from your two private cards and the board. You can play the board.
+        Betting is no-limit.
+      </p>
+      <strong>Pot-limit Omaha</strong>
+      <p>
+        You get four, five or six cards. Use exactly two of them and three from the board. A pot
+        raise equals calling, then raising by the pot after your call.
+      </p>
+      <strong>Actions & privacy</strong>
+      <p>
+        Check to pass, call to match, or fold to give up the pot. Raises are the total for the
+        round. Drag your cards to reorder them privately. Click the eye on a card to show or hide
+        it. Required reveals stay visible. At a contested showdown the final aggressor shows first,
+        or the first live seat after the dealer if checked through. Later beaten hands muck. All
+        winners at showdown must show.
+      </p>
+      <strong>Bomb pots & runouts</strong>
+      <p>
+        Everyone posts the ante and starts on the flop. Double boards split the pot. When an all-in
+        closes betting before the river, the host chooses one or two runs. Odd chips go to the first
+        board, then clockwise from the button.
+      </p>
+      <strong>House rules</strong>
+      <p>
+        In 7–2, a sole Hold’em winner with seven-deuce offsuit shows both cards for a bounty from
+        each dealt player. In Stand Up, win a pot outright to sit. The last standing pays everyone
+        else. Payments are limited by available chips. A departing participant resets that round.
+      </p>
+      <strong>Hand rankings</strong>
+      <p>
+        Straight flush, four of a kind, full house, flush, straight, three of a kind, two pair,
+        pair, high card.
+      </p>
+    </div>
+  )
+}
