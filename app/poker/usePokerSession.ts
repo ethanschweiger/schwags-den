@@ -5,28 +5,20 @@ import { type Panel, type SendFn } from "./types.ts"
 import { useNotices } from "./useNotices.ts"
 import { useState, useRef, useEffect } from "react"
 
-function fresh() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("")
-}
-
+import { fresh } from "./credentials.ts"
 type TableReply = State & { same?: boolean; left?: boolean }
 
 const seatGone = (error: unknown) =>
   error instanceof GameError &&
   /no longer seated|has closed|No table|valid six-character|expired/i.test(error.message)
 
-export function usePokerSession() {
+export function usePokerSession(code: string) {
   const [table, set] = useState<State | null>(null),
-    [allowed, allow] = useState(false),
-    [invite, prefill] = useState(""),
     [panel, open] = useState<Panel>(""),
     [busy, lock] = useState(false),
     [online, onlineSet] = useState(true)
   const [watchName, setWatchName] = useState("")
-  const claiming = useRef(false),
-    socket = useRef<GameSocket | null>(null)
+  const socket = useRef<GameSocket | null>(null)
   // An interrupted join may already have claimed a chair. Recover with a
   // read-only sync using that key before falling back to spectator mode.
   const seating = useRef<{ key: string; code?: string; name?: string } | null>(null)
@@ -35,7 +27,7 @@ export function usePokerSession() {
     state = useRef<State | null>(null),
     offset = useRef(0)
   const { toast, note, notify } = useNotices()
-  const reset = (code: string, reconnect = true) => {
+  const reset = (code: string, message = "") => {
     sessionStorage.removeItem("watch-" + code)
     if (localStorage.getItem("rc-" + code) === key.current) localStorage.removeItem("rc-" + code)
     seating.current = null
@@ -43,9 +35,9 @@ export function usePokerSession() {
     state.current = null
     set(null)
     open("")
-    prefill("")
-    history.replaceState(null, "", "/")
-    if (reconnect) socket.current?.reconnect()
+    if (message) sessionStorage.setItem("room-notice", message)
+    socket.current?.close()
+    location.replace("/")
   }
   // A late spectator reply must not replace the private view after taking a seat.
   const apply = (reply: State) => {
@@ -63,7 +55,6 @@ export function usePokerSession() {
   }
   const enter = (reply: State, seatKey: string, name?: string) => {
     key.current = seatKey
-    claiming.current = false
     seating.current = null
     if (reply.spectator) {
       setWatchName(name || "")
@@ -79,12 +70,6 @@ export function usePokerSession() {
     window.addEventListener("pointerdown", unlock)
     window.addEventListener("click", unlock)
     window.addEventListener("keydown", unlock)
-    const fragment = new URLSearchParams(location.hash.slice(1)).get("host")
-    if (fragment && /^[a-f0-9]{64}$/.test(fragment)) {
-      claiming.current = true
-      localStorage.setItem("sd-owner", fragment)
-      history.replaceState(null, "", "/")
-    }
     return () => {
       window.removeEventListener("pointerdown", unlock)
       window.removeEventListener("click", unlock)
@@ -119,83 +104,51 @@ export function usePokerSession() {
           return
         } catch (error) {
           if (!seatGone(error)) throw error
-          reset(active.code, false)
-          notify((error as Error).message)
+          reset(active.code, (error as Error).message)
+          return
         }
-      }
-
-      const owner = localStorage.getItem("sd-owner") || undefined
-      const data = await request<{ code: string; hostAllowed: boolean }>({
-        type: "lobby",
-        key: fresh(),
-        owner,
-      })
-      let legacy = new URLSearchParams(location.search).get("room")?.toUpperCase()
-      if (legacy && legacy !== data.code) {
-        try {
-          await request({ type: "seats", code: legacy, key: fresh() })
-        } catch (error) {
-          if (!seatGone(error)) throw error
-          localStorage.removeItem("rc-" + legacy)
-          sessionStorage.removeItem("watch-" + legacy)
-          history.replaceState(null, "", "/")
-          legacy = undefined
-        }
-      }
-      const code = legacy || data.code
-      allow(data.hostAllowed)
-      prefill(code)
-      if (!data.code) claiming.current = false
-      if (!code) {
-        seating.current = null
-        return
       }
       if (await recoverSeat(code)) return
       const saved = localStorage.getItem("rc-" + code)
       const watching = sessionStorage.getItem("watch-" + code)
-      const restore = claiming.current && data.hostAllowed && !legacy
-      if (!saved && !restore && !watching) return
-      const keyNow = restore || !saved ? fresh() : saved
-      if (restore) {
-        claiming.current = false
-        seating.current = { key: keyNow, code }
-      }
       try {
-        const reply = await request<State>({
-          type: restore ? "restore" : saved ? "sync" : "watch",
-          key: keyNow,
-          code,
-          owner: restore ? owner : undefined,
-        })
+        if (!saved && !watching) {
+          await request({ type: "seats", code, key: fresh() })
+          return
+        }
+        const keyNow = saved || fresh()
+        const reply = await request<State>({ type: saved ? "sync" : "watch", key: keyNow, code })
         enter(reply, keyNow, reply.spectator ? watching || undefined : undefined)
       } catch (error) {
         if (!seatGone(error)) throw error
-        seating.current = null
         localStorage.removeItem("rc-" + code)
         sessionStorage.removeItem("watch-" + code)
-        if (legacy) history.replaceState(null, "", "/")
+        if (!saved || !/no longer seated/i.test((error as Error).message))
+          reset(code, (error as Error).message)
       }
     }
-    const client = gameSocket<State>("/api/table", {
-      subscribe,
-      status: onlineSet,
-      receive(message) {
-        const current = state.current
-        if (message.event === "lobby") {
-          if (!current) prefill(message.body.code)
-        } else if (current && current.code === message.body.code) {
-          if (message.event === "reset") {
-            reset(current.code)
-            notify(message.body.error)
-          } else if (
-            message.body.spectator === current.spectator &&
-            message.body.me === current.me
-          ) {
-            apply(message.body)
+    const client = gameSocket<State>(
+      "/api/table",
+      {
+        subscribe,
+        status: onlineSet,
+        receive(message) {
+          const current = state.current
+          if (message.event === "lobby") return
+          if (current && current.code === message.body.code) {
+            if (message.event === "reset") {
+              reset(current.code, message.body.error)
+            } else if (
+              message.body.spectator === current.spectator &&
+              message.body.me === current.me
+            ) {
+              apply(message.body)
+            }
           }
-        }
+        },
       },
-    })
+      code,
+    )
     socket.current = client
     let syncing = false
     const heartbeat = window.setInterval(async () => {
@@ -243,15 +196,13 @@ export function usePokerSession() {
     lock(true)
     note("")
     const seatKey = table ? key.current : fresh()
-    if (data.type === "join" || data.type === "create")
-      seating.current = { key: seatKey, code: table?.code, name: data.name }
+    if (data.type === "join") seating.current = { key: seatKey, code: table?.code, name: data.name }
     try {
       const reply = await client.request<TableReply>({
         key: seatKey,
         code: table?.code,
         rev: table?.rev,
         ...data,
-        owner: data.type === "create" ? localStorage.getItem("sd-owner") || undefined : undefined,
       })
       if (socket.current !== client || (table && state.current?.code !== table.code)) return false
       if (reply.left) {
@@ -260,7 +211,6 @@ export function usePokerSession() {
       }
       if (!table || data.type === "join") {
         enter(reply, seatKey, data.name)
-        if (!location.search) history.replaceState(null, "", "/")
       } else apply(reply)
       return true
     } catch (error) {
@@ -311,8 +261,6 @@ export function usePokerSession() {
   }
   return {
     table,
-    allowed,
-    invite,
     panel,
     open,
     busy,

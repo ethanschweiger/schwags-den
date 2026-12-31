@@ -1,30 +1,9 @@
-import { type Config, defaultConfig } from "../../lib/shared.ts"
 import { Logo } from "./Identity.tsx"
-import { Options } from "./Options.tsx"
 import { type SendFn, type Panel } from "./types.ts"
 import { Coins, CircleHelp, UserRound, Eye } from "lucide-react"
-import { useState, useEffect } from "react"
+import { useState, type ReactNode } from "react"
 
-export function Lobby({
-  send,
-  busy,
-  open,
-  invite,
-  allowed,
-}: {
-  allowed: boolean
-  send: SendFn
-  busy: boolean
-  open: (panel: Panel) => void
-  invite: string
-}) {
-  const [config, update] = useState<Config>(defaultConfig),
-    join = !!invite,
-    code = invite,
-    [name, setName] = useState("")
-  useEffect(() => {
-    setName(localStorage.getItem("rc-name") || "")
-  }, [])
+export function LobbyLayout({ help, children }: { help: () => void; children: ReactNode }) {
   return (
     <main className="lobby">
       <header>
@@ -37,7 +16,7 @@ export function Lobby({
             <Coins />
             Play chips only
           </span>
-          <button className="helpBtn" onClick={() => open("help")}>
+          <button className="helpBtn" onClick={help}>
             <CircleHelp />
             How to play
           </button>
@@ -54,58 +33,58 @@ export function Lobby({
             <img src="/lobby.png" alt="A pair of aces and stacks of purple and lime poker chips" />
           </div>
         </div>
-        <form
-          className="setup"
-          onSubmit={async (event) => {
-            event.preventDefault()
-            if (!name.trim()) return
-            await send(
-              join
-                ? { type: "watch", name: name.trim(), code }
-                : { type: "create", config: config, name: name.trim() },
-            )
-          }}
-        >
-          <h2>{join ? "Join the table" : allowed ? "Host a table" : "Waiting for the host"}</h2>
-          {!join && !allowed ? (
-            <p>The table will appear here automatically when the host opens it.</p>
-          ) : (
-            <>
-              {join && (
-                <p className="watchNote">
-                  You’ll start as a spectator. Pick an open seat at the table whenever you’re ready
-                  to play.
-                </p>
-              )}
-              <label>
-                Your name
-                <div className="input">
-                  <UserRound />
-                  <input
-                    placeholder="Enter your name"
-                    autoComplete="nickname"
-                    value={name}
-                    required
-                    maxLength={18}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </div>
-              </label>
-              {!join && <Options config={config} update={update} />}
-              <button className="primary big" disabled={busy || !name.trim()}>
-                {join ? (
-                  <>
-                    <Eye />
-                    Join table
-                  </>
-                ) : (
-                  "Create table"
-                )}
-              </button>
-            </>
-          )}
-        </form>
+        {children}
       </section>
     </main>
+  )
+}
+export function Lobby({
+  send,
+  open,
+  busy,
+  invite,
+}: {
+  send: SendFn
+  open: (panel: Panel) => void
+  busy: boolean
+  invite: string
+}) {
+  const [name, setName] = useState(() => localStorage.getItem("rc-name") || "")
+  return (
+    <LobbyLayout help={() => open("help")}>
+      <form
+        className="setup"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (name.trim()) void send({ type: "watch", name: name.trim(), code: invite })
+        }}
+      >
+        <h2>Join table {invite}</h2>
+        <p className="watchNote">
+          You’ll start as a spectator. Pick an open seat whenever you’re ready to play.
+        </p>
+        <label>
+          Your name
+          <div className="input">
+            <UserRound />
+            <input
+              placeholder="Enter your name"
+              autoComplete="nickname"
+              value={name}
+              required
+              maxLength={18}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+        </label>
+        <button className="primary big" disabled={busy || !name.trim()}>
+          <Eye />
+          Join table
+        </button>
+        <a className="modeLink" href="/">
+          Choose another table
+        </a>
+      </form>
+    </LobbyLayout>
   )
 }

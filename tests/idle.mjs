@@ -33,6 +33,9 @@ function setup(t) {
   t.after(() => sqlite.close())
   sqlite.exec(readFileSync(new URL("../migrations/0001_rooms.sql", import.meta.url), "utf8"))
   sqlite.exec(readFileSync(new URL("../migrations/0002_lobby.sql", import.meta.url), "utf8"))
+  sqlite.exec(
+    readFileSync(new URL("../migrations/0003_room_directory.sql", import.meta.url), "utf8"),
+  )
   env.DB = {
     prepare(sql) {
       const stmt = sqlite.prepare(sql)
@@ -41,6 +44,9 @@ function setup(t) {
         bind(...values) {
           args = values
           return this
+        },
+        all() {
+          return { results: stmt.all(...args) }
         },
         first() {
           return stmt.get(...args) ?? null
@@ -90,10 +96,13 @@ test("Poker host heartbeats, restores, lobby and watching do not keep a table al
   assert.equal(pulse.idleUntil, start + idle)
   assert.equal((await play("restore", { owner, code, key: guest })).code, code)
   assert.equal((await play("watch", { code })).spectator, true)
-  assert.equal((await play("lobby")).code, code)
+  assert.ok(
+    (await play("lobby", { owner })).rooms.some((entry) => entry.code === code && !entry.closed),
+  )
   assert.equal(row(code).touched, start)
   advance(1)
-  assert.equal((await play("lobby")).code, "")
+  assert.ok(!(await play("lobby", { owner })).rooms.some((entry) => entry.code === code))
+  assert.equal((await play("watch", { code })).status, 410)
   assert.equal(row(code), undefined)
 })
 
@@ -109,10 +118,15 @@ test("An actual move extends poker's deadline, and closed history is preserved",
     2,
   )
   advance(1001)
-  assert.equal((await play("lobby")).code, code)
+  assert.ok(
+    (await play("lobby", { owner })).rooms.some((entry) => entry.code === code && !entry.closed),
+  )
   advance(idle - 1001)
   const fresh = await create()
-  assert.equal((await play("lobby")).code, fresh)
+  assert.ok(
+    (await play("lobby", { owner })).rooms.some((entry) => entry.code === fresh && !entry.closed),
+  )
+  assert.equal((await play("watch", { code })).status, 410)
   assert.equal(row(code), undefined)
   assert.deepEqual(row(old), history)
 })
@@ -144,7 +158,8 @@ test("Blackjack heartbeats do not extend idle time, actions do, and poker stays 
   const bet = await bj("bet", { amount: 100, rev: player.rev })
   assert.equal(bet.seats[0].bet, 100)
   advance(idle - 60000)
-  assert.equal((await play("lobby")).code, "")
+  assert.ok(!(await play("lobby", { owner })).rooms.some((entry) => entry.code === code))
+  assert.equal((await play("watch", { code })).status, 410)
   assert.equal(row(code), undefined)
   assert.equal((await bj("sync")).seats.length, 1)
   const fresh = await create()
@@ -159,7 +174,9 @@ test("Blackjack heartbeats do not extend idle time, actions do, and poker stays 
   assert.equal(empty.round, 0)
   assert.ok(empty.rev > bet.rev)
   assert.equal((await bj("sync")).rev, empty.rev)
-  assert.equal((await play("lobby")).code, fresh)
+  assert.ok(
+    (await play("lobby", { owner })).rooms.some((entry) => entry.code === fresh && !entry.closed),
+  )
 })
 
 test("Only a seated player can explicitly keep a table open", async (t) => {
@@ -174,7 +191,9 @@ test("Only a seated player can explicitly keep a table open", async (t) => {
   assert.equal((await play("keep", { code })).idleUntil, Date.now() + idle)
   assert.equal((await bj("keep", { rev })).idleUntil, Date.now() + idle)
   advance(1000)
-  assert.equal((await play("lobby")).code, code)
+  assert.ok(
+    (await play("lobby", { owner })).rooms.some((entry) => entry.code === code && !entry.closed),
+  )
   assert.equal((await bj("sync")).seats.length, 1)
 })
 
@@ -186,7 +205,8 @@ test("Repeated joins and rejected actions do not reset the idle clock", async (t
   assert.ok((await play("deal", { code, num: 0 })).error)
   assert.equal(row(code).touched, start)
   advance(1)
-  assert.equal((await play("lobby")).code, "")
+  assert.ok(!(await play("lobby", { owner })).rooms.some((entry) => entry.code === code))
+  assert.equal((await play("watch", { code })).status, 410)
 })
 
 test("Hosting requires a configured verifier and the matching private key", async (t) => {
@@ -208,17 +228,21 @@ test("Hosting requires a configured verifier and the matching private key", asyn
 
 // Mirrors the small part of Cloudflare's socket and alarm APIs used by CardRoom.
 // Rebuilding the object drops all in-memory state, just like hibernation.
-function service(t, game = "poker") {
+function service(t, game = "SAMPLE", getByName) {
   globalThis.WebSocketRequestResponsePair = class {}
   t.after(() => {
     delete globalThis.WebSocketRequestResponsePair
   })
   const sockets = []
   let alarm = null
+  const storage = new Map()
   const ctx = {
     id: { equals: (name) => name === game },
+    getTags: () => [game === "blackjack" ? "BLACKJACK" : game],
     getWebSockets: () => sockets,
     storage: {
+      get: (key) => storage.get(key),
+      put: (key, value) => storage.set(key, value),
       getAlarm: () => alarm,
       setAlarm: (ms) => {
         alarm = ms
@@ -229,7 +253,8 @@ function service(t, game = "poker") {
     },
     setWebSocketAutoResponse() {},
   }
-  const wake = () => new CardRoom(ctx, { DB: env.DB, CARD_ROOMS: { idFromName: (name) => name } })
+  const wake = () =>
+    new CardRoom(ctx, { DB: env.DB, CARD_ROOMS: { idFromName: (name) => name, getByName } })
   let room = wake()
   const peer = (token = key) => {
     let id = 0,
@@ -264,6 +289,28 @@ function service(t, game = "poker") {
   }
   return {
     peer,
+    async create(fields = {}) {
+      const res = await room.fetch(
+        new Request("https://test.invalid/api/table?room=" + game, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key,
+            type: "create",
+            code: game,
+            owner,
+            name: "Host",
+            config: defaultConfig,
+            ...fields,
+          }),
+        }),
+      )
+      assert.equal(res.status, 200)
+      const result = await res.json()
+      assert.equal(result.code, game)
+      return result
+    },
+    fetch: (url) => room.fetch(new Request(url)),
     scheduled: () => alarm,
     fire: async () => {
       alarm = null
@@ -279,11 +326,12 @@ test("a sleeping poker room pushes turn expiry and wipes the table without a bro
   const host = server.peer(),
     friend = server.peer(guest),
     watcher = server.peer("3".repeat(64))
-  const { code, me } = await host.command("create", {
+  const { code, me } = await server.create({
     owner,
     name: "Host",
     config: { ...defaultConfig, timer: 5 },
   })
+  await host.command("sync", { code })
   assert.ok(!JSON.stringify(host.attached()).includes(owner))
   await watcher.command("watch", { code })
   const entered = await friend.command("join", { code, name: "Guest", position: 3 })
@@ -311,7 +359,8 @@ test("a host restore revokes the old socket before broadcasting private state", 
   const server = service(t)
   const old = server.peer(),
     replacement = server.peer(guest)
-  const { code } = await old.command("create", { owner, name: "Host", config: defaultConfig })
+  const { code } = await server.create()
+  await old.command("sync", { code })
   await replacement.command("restore", { owner, code })
   assert.equal(old.messages.at(-1).event, "reset")
   assert.deepEqual(old.attached(), { role: "lobby" })
@@ -337,4 +386,86 @@ test("blackjack alarms publish disconnects and clear idle bets without a client 
   assert.equal(observer.messages.at(-1).body.cleared, true)
   assert.deepEqual(player.messages.at(-1).body.seats, [])
   assert.equal(server.scheduled(), null)
+})
+
+test("room alarms survive hibernation and expire only their own poker and blackjack rows", async (t) => {
+  const { row, advance } = setup(t)
+  const first = service(t, "ALPHA2"),
+    second = service(t, "BRAV23"),
+    named = service(t, "BTEST23")
+  const a = await first.create()
+  await named.create()
+  assert.equal(named.scheduled(), start + idle)
+  const viewer = first.peer(guest),
+    observer = named.peer()
+  await viewer.command("watch")
+  await observer.command("sync")
+  advance(5000)
+  const b = await second.create()
+  const host = second.peer()
+  await host.command("sync")
+  const saved = row(b.code)
+  advance(idle - 5000)
+  await first.fire()
+  assert.equal(row(a.code), undefined)
+  assert.equal(viewer.messages.at(-1).event, "reset")
+  assert.deepEqual(observer.messages, [])
+  await named.fire()
+  assert.equal(row("BTEST23"), undefined)
+  assert.equal(observer.messages.at(-1).event, "reset")
+  assert.deepEqual(row(b.code), saved)
+  assert.deepEqual(host.messages, [])
+  assert.equal(second.scheduled(), start + idle + 5000)
+  advance(5000)
+  await second.fire()
+  assert.equal(row(b.code), undefined)
+  assert.equal(host.messages.at(-1).event, "reset")
+})
+
+test("directory, host recovery and explicit reopen are scoped to the chosen code", async (t) => {
+  const { play, create, row } = setup(t)
+  const code = await create(),
+    other = await create()
+  const untouched = row(other)
+  assert.notEqual(code, other)
+  assert.deepEqual((await play("lobby", { owner: guest })).rooms, [])
+  const list = await play("lobby", { owner })
+  assert.deepEqual(list.rooms.map((entry) => entry.code).sort(), [code, other].sort())
+  assert.deepEqual(Object.keys(list.rooms[0]).sort(), ["closed", "code", "touched"])
+  assert.ok((await play("restore", { code, owner: guest, key: guest })).error)
+  assert.ok((await play("close", { code })).left)
+  assert.ok((await play("reopen", { code, key: guest })).error)
+  assert.ok((await play("restore", { code, owner })).error)
+  assert.ok((await play("lobby", { owner })).rooms.find((entry) => entry.code === code).closed)
+  const reopened = await play("reopen", { code, owner, key: guest })
+  assert.equal(reopened.me, reopened.host)
+  assert.equal(reopened.code, code)
+  assert.ok((await play("sync", { code, key })).error)
+  assert.deepEqual(row(other), untouched)
+})
+
+test("a pre-upgrade poker alarm hands the original deadline to the code's object", async (t) => {
+  const { create, row, advance } = setup(t)
+  const code = await create()
+  env.DB.prepare("UPDATE rooms SET state=json_set(state,'$.single',1) WHERE code=?")
+    .bind(code)
+    .run()
+  const original = row(code)
+  const other = await create()
+  const destination = service(t, code)
+  const calls = []
+  const legacy = service(t, "poker", (name) => {
+    calls.push(name)
+    return destination
+  })
+  advance(5000)
+  await legacy.fire()
+  assert.deepEqual(calls, [code])
+  assert.deepEqual(row(code), original)
+  assert.equal(destination.scheduled(), start + idle)
+  assert.equal(legacy.scheduled(), null)
+  advance(idle - 5000)
+  await destination.fire()
+  assert.equal(row(code), undefined)
+  assert.ok(row(other))
 })

@@ -1,8 +1,9 @@
-import { POST as poker, active, removeExpired } from "../app/api/table/route.ts"
+import { POST as poker, removeExpired } from "../app/api/table/route.ts"
 import { POST as blackjack } from "../app/api/blackjack/route.ts"
 import { view, watch, tick, type Room, type Command } from "../lib/engine.ts"
 import { bjChange, bjView, newTable, type BJ } from "../lib/blackjack.ts"
 import { deadline, expired } from "../lib/idle.ts"
+import { blackjackCode, DEFAULT_BLACKJACK, pokerCode } from "../lib/rooms.ts"
 import type { Update } from "./events.ts"
 
 type Subscription =
@@ -14,18 +15,19 @@ type Row = { code: string; revision: number; state: string; touched: number }
 type Frame = { id: number; body: Command }
 type ResponseBody = { code?: string; left?: boolean; error?: string }
 
-// One object per game. D1 remains authoritative across restarts. Socket
+// One object per room. D1 remains authoritative across restarts. Socket
 // attachments contain only the subscription and never the poker host token.
 export class CardRoom implements DurableObject {
   private readonly ctx: DurableObjectState
   private readonly db: D1Database
-  private readonly isBlackjack: boolean
+  private readonly rooms: Cloudflare.Env["CARD_ROOMS"]
+  private savedCode?: string
   private tail: Promise<void> = Promise.resolve()
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     this.ctx = ctx
     this.db = env.DB
-    this.isBlackjack = ctx.id.equals(env.CARD_ROOMS.idFromName("blackjack"))
+    this.rooms = env.CARD_ROOMS
     ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair('{"event":"ping"}', '{"event":"pong"}'),
     )
@@ -42,21 +44,37 @@ export class CardRoom implements DurableObject {
     return result
   }
 
-  async fetch(request: Request): Promise<Response> {
-    if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
-      const [client, server] = Object.values(new WebSocketPair())
-      this.ctx.acceptWebSocket(server)
-      return new Response(null, { status: 101, webSocket: client })
-    }
-    return this.enqueue(() => this.run(request))
+  private owns(code: string) {
+    const name = code === DEFAULT_BLACKJACK ? "blackjack" : code
+    return (
+      (code === DEFAULT_BLACKJACK || pokerCode(code) || blackjackCode(code)) &&
+      this.ctx.id.equals(this.rooms.idFromName(name))
+    )
   }
 
-  private async run(req: Request, sender?: WebSocket) {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    const code = url.searchParams.get("room") ?? DEFAULT_BLACKJACK
+    if (!this.owns(code)) return new Response(null, { status: 400 })
+    if (url.pathname === "/recover-alarm") {
+      await this.enqueue(() => this.advance(code))
+      return new Response(null, { status: 204 })
+    }
+    if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      const [client, server] = Object.values(new WebSocketPair())
+      // Tags survive hibernation and cannot be replaced by a client message.
+      this.ctx.acceptWebSocket(server, [code])
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    return this.enqueue(() => this.run(request, code))
+  }
+
+  private async run(req: Request, code: string, sender?: WebSocket) {
     const updates: Update[] = []
-    const handler = this.isBlackjack ? blackjack : poker
-    const response = await handler(req, (update) => updates.push(update))
+    const handler = pokerCode(code) ? poker : blackjack
+    const response = await handler(req, (update) => updates.push(update), code)
     for (const update of updates) this.broadcast(update, response.ok ? sender : undefined)
-    if (updates.length) await this.schedule(updates[updates.length - 1])
+    if (updates.length) await this.schedule(updates[updates.length - 1], code)
     return response
   }
 
@@ -80,6 +98,20 @@ export class CardRoom implements DurableObject {
       return
     }
     const { id, body: command } = frame
+    const [code] = this.ctx.getTags(socket)
+    if (!code || !this.owns(code)) {
+      socket.close(1008, "Reload to select a room.")
+      return
+    }
+    if (
+      command.type === "create" ||
+      command.type === "lobby" ||
+      (command.code !== undefined && command.code !== code)
+    ) {
+      this.send(socket, { id, status: 400, body: { error: "Command does not match this room." } })
+      return
+    }
+    command.code = code
     await this.enqueue(async () => {
       try {
         const req = new Request("https://game.invalid/", {
@@ -87,7 +119,7 @@ export class CardRoom implements DurableObject {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(command),
         })
-        const response = await this.run(req, socket)
+        const response = await this.run(req, code, socket)
         const body = await response.json<ResponseBody>()
         if (response.ok) {
           const sub = this.subscription(command, body)
@@ -105,8 +137,8 @@ export class CardRoom implements DurableObject {
   }
 
   private subscription(cmd: Command, result: ResponseBody): Subscription | null {
-    if (this.isBlackjack) return { role: "blackjack", key: cmd.key }
-    if (result.left || cmd.type === "lobby") return { role: "lobby" }
+    if (!pokerCode(cmd.code)) return { role: "blackjack", key: cmd.key }
+    if (result.left) return { role: "lobby" }
     if (cmd.type === "seats") return null
     const code = result.code ?? cmd.code
     return cmd.type === "watch" ? { role: "viewer", code } : { role: "player", code, key: cmd.key }
@@ -125,7 +157,15 @@ export class CardRoom implements DurableObject {
       if (other === sender || other.readyState !== 1) continue
       try {
         const sub = other.deserializeAttachment() as Subscription | null
-        if (!sub) continue
+        if (!sub || sub.role === "lobby") continue
+        if (update.game === "expired" && sub.role === "blackjack") {
+          other.serializeAttachment({ role: "lobby" })
+          this.send(other, {
+            event: "reset",
+            body: { code: update.code, error: "This blackjack table expired." },
+          })
+          continue
+        }
         if (update.game === "blackjack") {
           if (sub.role !== "blackjack") continue
           const table = update.table
@@ -141,12 +181,6 @@ export class CardRoom implements DurableObject {
         }
         const code = update.game === "expired" ? update.code : update.room.code
         const closed = update.game === "expired" || update.room.closed
-        if (sub.role === "lobby") {
-          if (closed || (update.game === "poker" && update.created)) {
-            this.send(other, { event: "lobby", body: { code: closed ? "" : code } })
-          }
-          continue
-        }
         if (sub.role === "blackjack" || sub.code !== code) continue
         if (
           update.game === "poker" &&
@@ -180,8 +214,13 @@ export class CardRoom implements DurableObject {
     }
   }
 
-  private async schedule(update: Update) {
-    const next = nextDeadline(update)
+  private async schedule(update: Update, code: string) {
+    // The object ID is opaque when an alarm wakes us without any live sockets.
+    if (this.savedCode !== code) {
+      await this.ctx.storage.put("code", code)
+      this.savedCode = code
+    }
+    const next = nextDeadline(update, Date.now(), blackjackCode(code))
     if (next === null) await this.ctx.storage.deleteAlarm()
     else if (next !== (await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(next)
   }
@@ -189,53 +228,86 @@ export class CardRoom implements DurableObject {
   // Timers keep running with no connected clients and never count as user activity.
   async alarm() {
     await this.enqueue(async () => {
-      const where = this.isBlackjack ? "code='BLACKJACK'" : active
-      const row = await this.db
-        .prepare("SELECT code,revision,state,touched FROM rooms WHERE " + where + " LIMIT 1")
-        .first<Row>()
-      if (!row) return
-      let update: Update
-      let changed: boolean
-      if (this.isBlackjack) {
-        const table = JSON.parse(row.state) as BJ
-        const cleared = expired(row.touched)
-        const next = cleared ? { ...newTable(), version: (table.version ?? 0) + 1 } : table
-        // An empty key can never own a seat. Only expire disconnected players.
-        changed = cleared || bjChange(next, { type: "sync", key: "" })
-        update = {
-          game: "blackjack",
-          table: next,
-          cleared,
-          touched: cleared ? Date.now() : row.touched,
-        }
-      } else {
-        if (expired(row.touched)) {
-          if (!(await removeExpired(this.db, row, (value) => this.broadcast(value))))
-            throw Error("Concurrent expiry")
-          return
-        }
-        const room = JSON.parse(row.state) as Room
-        changed = tick(room, "")
-        update = {
-          game: "poker",
-          room,
-          rev: row.revision + (changed ? 1 : 0),
-          touched: row.touched,
-        }
-      }
-      if (changed) {
-        const state = update.game === "poker" ? update.room : update.table
-        const hit = await this.db
+      if (this.ctx.id.equals(this.rooms.idFromName("poker"))) {
+        // An alarm scheduled by the old singleton can outlive a deployment.
+        // Hand off its saved table once, without advancing it from two queues.
+        const legacy = await this.db
           .prepare(
-            "UPDATE rooms SET state=?,revision=revision+1,touched=? WHERE code=? AND revision=?",
+            "SELECT code FROM rooms WHERE json_extract(state,'$.single')=1 AND json_extract(state,'$.closed')=0",
           )
-          .bind(JSON.stringify(state), update.touched, row.code, row.revision)
-          .run()
-        if (!hit.meta.changes) throw Error("Concurrent table update")
+          .all<{ code: string }>()
+        for (const { code } of legacy.results) {
+          if (!pokerCode(code)) continue
+          const response = await this.rooms
+            .getByName(code)
+            .fetch("https://game.invalid/recover-alarm?room=" + code)
+          if (!response.ok) throw Error("Room handoff failed")
+        }
+        return
       }
-      if (changed || this.isBlackjack) this.broadcast(update)
-      await this.schedule(update)
+      const code =
+        this.savedCode ?? (await this.ctx.storage.get<string>("code")) ?? DEFAULT_BLACKJACK
+      if (this.owns(code)) await this.advance(code)
     })
+  }
+
+  private async advance(code: string) {
+    const row = await this.db
+      .prepare("SELECT code,revision,state,touched FROM rooms WHERE code=?")
+      .bind(code)
+      .first<Row>()
+    if (!row) return
+    let update: Update
+    let changed: boolean
+    if (!pokerCode(code)) {
+      if (blackjackCode(code) && expired(row.touched)) {
+        const removed = await this.db
+          .prepare("DELETE FROM rooms WHERE code=? AND revision=?")
+          .bind(code, row.revision)
+          .run()
+        if (!removed.meta.changes) throw Error("Concurrent expiry")
+        this.broadcast({ game: "expired", code })
+        return
+      }
+      const table = JSON.parse(row.state) as BJ
+      const cleared = expired(row.touched)
+      const next = cleared ? { ...newTable(), version: (table.version ?? 0) + 1 } : table
+      // An empty key can never own a seat. Only expire disconnected players.
+      changed = cleared || bjChange(next, { type: "sync", key: "" })
+      update = {
+        game: "blackjack",
+        table: next,
+        cleared,
+        touched: cleared ? Date.now() : row.touched,
+      }
+    } else {
+      const room = JSON.parse(row.state) as Room
+      if (room.closed) return
+      if (expired(row.touched)) {
+        if (!(await removeExpired(this.db, row, (value) => this.broadcast(value))))
+          throw Error("Concurrent expiry")
+        return
+      }
+      changed = tick(room, "")
+      update = {
+        game: "poker",
+        room,
+        rev: row.revision + (changed ? 1 : 0),
+        touched: row.touched,
+      }
+    }
+    if (changed) {
+      const state = update.game === "poker" ? update.room : update.table
+      const hit = await this.db
+        .prepare(
+          "UPDATE rooms SET state=?,revision=revision+1,touched=? WHERE code=? AND revision=?",
+        )
+        .bind(JSON.stringify(state), update.touched, row.code, row.revision)
+        .run()
+      if (!hit.meta.changes) throw Error("Concurrent table update")
+    }
+    if (changed || !pokerCode(code)) this.broadcast(update)
+    await this.schedule(update, code)
   }
 
   webSocketClose(socket: WebSocket, code: number) {
@@ -251,7 +323,11 @@ export class CardRoom implements DurableObject {
   }
 }
 
-export function nextDeadline(update: Update, now = Date.now()): number | null {
+export function nextDeadline(
+  update: Update,
+  now = Date.now(),
+  namedBlackjack = false,
+): number | null {
   if (update.game === "expired") return null
   let next = deadline(update.touched)
   if (update.game === "poker") {
@@ -267,7 +343,8 @@ export function nextDeadline(update: Update, now = Date.now()): number | null {
     }
   } else {
     const table = update.table
-    if (update.cleared || (!table.round && !table.dealer && !table.seats.length)) return null
+    if (update.cleared || (!namedBlackjack && !table.round && !table.dealer && !table.seats.length))
+      return null
     if (table.dealer) next = Math.min(next, table.dealer.seen + 90001)
     for (const player of [table.dealer, ...table.seats]) {
       if (!player) continue

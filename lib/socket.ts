@@ -1,3 +1,4 @@
+import { pokerCode, blackjackCode } from "./rooms.ts"
 export type TableEvent<State> =
   | { event: "state"; body: State }
   | { event: "reset"; body: { code: string; error: string } }
@@ -20,8 +21,15 @@ const unavailable = () => new Error("Connection interrupted. Check the table bef
 export function gameSocket<State>(
   path: "/api/table" | "/api/blackjack",
   handlers: Handlers<State>,
+  code?: string,
 ) {
-  const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + path
+  if (path === "/api/table" ? !pokerCode(code) : code !== undefined && !blackjackCode(code))
+    throw new Error("Invalid room code.")
+  const url =
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+    location.host +
+    path +
+    (code ? "?room=" + code : "")
   const pending = new Map<number, Pending>()
   let socket: WebSocket | undefined
   let retry: Timer | undefined,

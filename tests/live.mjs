@@ -22,7 +22,10 @@ const owner = process.env.TEST_OWNER
 await rpc(0, "create", { config, name: "Guest" }, true)
 let r = await rpc(0, "create", { owner, config: { ...config, game: "PLO6" }, name: "Host" })
 code = r.code
-assert.equal((await rpc(2, "lobby")).code, code)
+assert.deepEqual((await rpc(2, "lobby")).rooms, [])
+assert.ok(
+  (await rpc(0, "lobby", { owner })).rooms.some((room) => room.code === code && !room.closed),
+)
 const guests = await Promise.all([1, 2, 3, 4, 5].map((i) => rpc(i, "join", { name: "Guest" + i })))
 await rpc(6, "join", { name: "Full" }, true)
 const index = new Map([r, ...guests].map((x, i) => [x.me, i]))

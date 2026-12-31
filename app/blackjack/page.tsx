@@ -8,6 +8,14 @@ import { money, cents, value } from "../../lib/shared"
 import { total, pip, type BJAction, type BJView } from "../../lib/blackjack"
 import { Copy, LogOut, Spade, Settings2 } from "lucide-react"
 import "./blackjack.css"
+import { blackjackCode, roomPath } from "../../lib/rooms.ts"
+const code = new URLSearchParams(location.search).get("room")?.toUpperCase()
+const inviteURL = location.origin + (code && blackjackCode(code) ? roomPath(code) : "/blackjack")
+const storageKey = code ? "bj-seat-" + code : "bj-seat"
+function unavailable() {
+  sessionStorage.setItem("room-notice", "This blackjack table is unavailable.")
+  location.replace("/")
+}
 
 function Cards({ cards }: { cards: number[] }) {
   return (
@@ -87,20 +95,34 @@ export default function Blackjack() {
     }
   }
   useEffect(() => {
+    if (code !== undefined && !blackjackCode(code)) {
+      unavailable()
+      return
+    }
     key.current =
-      localStorage.getItem("bj-seat") ||
+      localStorage.getItem(storageKey) ||
       crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "")
-    localStorage.setItem("bj-seat", key.current)
+    localStorage.setItem(storageKey, key.current)
     rename(localStorage.getItem("bj-name") || localStorage.getItem("rc-name") || "")
-    const client = gameSocket<BJView>("/api/blackjack", {
-      async subscribe(request) {
-        apply(await request<BJView>({ key: key.current, type: "sync" }))
+    const client = gameSocket<BJView>(
+      "/api/blackjack",
+      {
+        async subscribe(request) {
+          try {
+            apply(await request<BJView>({ key: key.current, type: "sync" }))
+          } catch (error) {
+            if (code && error instanceof GameError) unavailable()
+            else throw error
+          }
+        },
+        status: setOnline,
+        receive(message) {
+          if (message.event === "state") apply(message.body)
+          if (message.event === "reset") unavailable()
+        },
       },
-      status: setOnline,
-      receive(message) {
-        if (message.event === "state") apply(message.body)
-      },
-    })
+      code,
+    )
     socket.current = client
     let syncing = false
     const heartbeat = window.setInterval(async () => {
@@ -154,10 +176,10 @@ export default function Blackjack() {
           <button
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(location.origin + "/blackjack")
+                await navigator.clipboard.writeText(inviteURL)
                 toast("Blackjack link copied")
               } catch {
-                toast(location.origin + "/blackjack")
+                toast(inviteURL)
               }
             }}
           >
@@ -175,7 +197,7 @@ export default function Blackjack() {
       </header>
       <section className="bjMain">
         <div className="row apart">
-          <h1>Blackjack</h1>
+          <h1>Blackjack {code}</h1>
           <small>Play chips only · Round {table?.round || 0}</small>
         </div>
         {!table ? (

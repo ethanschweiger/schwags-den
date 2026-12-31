@@ -12,12 +12,11 @@ const hooks = registerHooks({
 })
 const { default: worker } = await import("../worker/index.ts")
 const { nextDeadline } = await import("../worker/room.ts")
-const { POST: poker } = await import("../app/api/table/route.ts")
-const { POST: blackjack } = await import("../app/api/blackjack/route.ts")
+
 const services = {
   CARD_ROOMS: {
     getByName(game) {
-      return { fetch: game === "poker" ? poker : blackjack }
+      return { fetch: () => new Response(game) }
     },
   },
 }
@@ -93,4 +92,24 @@ test("blackjack alarms advance past away notices and stop on empty tables", () =
   table.seats = []
   table.dealer = null
   assert.equal(nextDeadline(frame, now), null)
+})
+
+test("upgrades select exactly one compatible object and reserve the default blackjack name", async () => {
+  const upgrade = (path) => request(path, "GET", { Upgrade: "websocket" })
+  for (const [path, expected] of [
+    ["/api/table?room=ABC234", "ABC234"],
+    ["/api/table?room=DEF567", "DEF567"],
+    ["/api/blackjack?room=BABC234", "BABC234"],
+    ["/api/blackjack", "blackjack"],
+  ])
+    assert.equal(await (await upgrade(path)).text(), expected)
+  for (const path of [
+    "/api/table",
+    "/api/table?room=ABC234&room=DEF567",
+    "/api/table?room=BABC234",
+    "/api/blackjack?room=ABC234",
+    "/api/blackjack?room=",
+  ])
+    assert.equal((await upgrade(path)).status, 400)
+  assert.equal((await upgrade("/recover-alarm?room=ABC234")).status, 404)
 })

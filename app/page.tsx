@@ -8,11 +8,16 @@ import { TableBoundary, Table } from "./poker/Table.tsx"
 import { usePokerSession } from "./poker/usePokerSession.ts"
 import { UserRound } from "lucide-react"
 
+import { RoomDirectory } from "./poker/Directory.tsx"
+import { pokerCode } from "../lib/rooms.ts"
+
 export default function Page() {
+  const code = new URLSearchParams(location.search).get("room")?.toUpperCase()
+  return pokerCode(code) ? <RoomPage code={code} /> : <RoomDirectory />
+}
+function RoomPage({ code }: { code: string }) {
   const {
     table,
-    allowed,
-    invite,
     panel,
     open,
     busy,
@@ -25,7 +30,7 @@ export default function Page() {
     recover,
     rename,
     offset,
-  } = usePokerSession()
+  } = usePokerSession(code)
   return (
     <>
       {table ? (
@@ -40,7 +45,7 @@ export default function Page() {
           />
         </TableBoundary>
       ) : (
-        <Lobby allowed={allowed} key={invite} invite={invite} send={send} busy={busy} open={open} />
+        <Lobby invite={code} send={send} busy={busy} open={open} />
       )}
       {panel && (
         <Modal name={panel} close={() => open("")}>
@@ -107,8 +112,8 @@ export default function Page() {
                 ) : table.me === table.host ? (
                   <>
                     <p>
-                      Closing ends the game for everyone. Download your stats first if you want a
-                      copy.
+                      Closing stops play and refunds any unfinished hand. You can reopen this table
+                      from My tables.
                     </p>
                     <button onClick={() => open("stats")}>View stats</button>
                     <button className="danger" onClick={() => submit({ type: "close" })}>

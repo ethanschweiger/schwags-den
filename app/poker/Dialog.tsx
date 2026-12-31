@@ -60,8 +60,8 @@ export function Help() {
     <div className="helpText">
       <strong>Start a private game</strong>
       <p>
-        Host a table, share the site link, then set each player’s stack in Players. At least two
-        players need chips. All chips are for play only.
+        Enter your private key under Host, then create a table. Share only its invite link or room
+        code. In Players, give at least two players a stack of play chips.
       </p>
       <strong>Take a seat</strong>
       <p>

@@ -2170,3 +2170,35 @@ nav .avatar {
   min-height: 38px;
   font-size: 0.9rem;
 }
+
+.homeLink {
+  color: inherit;
+  text-decoration: none;
+}
+.setup .tabs button[aria-pressed="true"] {
+  background: #393756;
+  color: white;
+}
+.roomList {
+  display: grid;
+  gap: 10px;
+  max-height: min(40vh, 390px);
+  overflow: auto;
+}
+.roomEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 12px 15px;
+  background: #11152a;
+}
+.roomEntry b {
+  letter-spacing: 0.09em;
+}
+.roomEntry small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}

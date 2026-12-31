@@ -42,7 +42,8 @@ function local() {
   const link = "private/host-link.txt"
   if (!existsSync(".dev.vars") && !existsSync(link)) {
     const key = randomBytes(32).toString("hex")
-    save(link, localOrigin + "/#host=" + key)
+    save(link, localOrigin + "/")
+    save("private/local-host-key.txt", key)
     save(".dev.vars", "HOST_SHA256=" + verifier(key))
   }
   wrangler(["d1", "migrations", "apply", "DB", "--local", "--config", localConfig])
@@ -121,7 +122,7 @@ function deploy(publish) {
     ?.find((value) => new URL(value).hostname.split(".")[0] === name)
   if (!url)
     throw Error("Worker uploaded. Check the workers.dev route in Cloudflare before sharing.")
-  writeFileSync("private/cloud-host-link.txt", url + "/#host=" + key + "\n", { mode: 0o600 })
+  writeFileSync("private/cloud-host-link.txt", url + "/\n", { mode: 0o600 })
   console.log("Guest URL", url)
   console.log("Host shortcut saved in private/cloud-host-link.txt")
 }

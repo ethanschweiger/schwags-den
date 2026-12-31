@@ -57,18 +57,22 @@ function setup(t, game = "table", protocol = "https:") {
       else delete globalThis[key]
     })
   }
-  const role = { type: game === "table" ? "lobby" : "sync", key: "test-seat" }
-  const client = gameSocket("/api/" + game, {
-    async subscribe(request) {
-      await request(role)
+  const role = { type: game === "table" ? "watch" : "sync", key: "test-seat" }
+  const client = gameSocket(
+    "/api/" + game,
+    {
+      async subscribe(request) {
+        await request(role)
+      },
+      receive(event) {
+        events.push(event)
+      },
+      status(connected) {
+        connections.push(connected)
+      },
     },
-    receive(event) {
-      events.push(event)
-    },
-    status(connected) {
-      connections.push(connected)
-    },
-  })
+    game === "table" ? "ABC234" : undefined,
+  )
   t.after(() => {
     client.close()
     for (const undo of cleanup) undo()
@@ -99,10 +103,10 @@ function setup(t, game = "table", protocol = "https:") {
   }
 }
 
-test("the upgrade URL only contains the same origin and game endpoint", async (t) => {
+test("the upgrade URL contains only the game endpoint and explicit room code", async (t) => {
   const { accept } = setup(t)
   const peer = await accept()
-  assert.equal(peer.url, "wss://example.test:5173/api/table")
+  assert.equal(peer.url, "wss://example.test:5173/api/table?room=ABC234")
   assert.equal(peer.frames[0].id, 1)
 })
 
@@ -234,4 +238,9 @@ test("a stale connection after system sleep is replaced on foregrounding", async
   page.dispatchEvent(new Event("visibilitychange"))
   await accept()
   assert.equal(peers.length, 2)
+})
+
+test("a token or second query parameter cannot be used as a room code", () => {
+  for (const code of ["1".repeat(64), "ABC234&key=private", "ABC234#host", "BLACKJACK", undefined])
+    assert.throws(() => gameSocket("/api/table", {}, code), /Invalid room/)
 })

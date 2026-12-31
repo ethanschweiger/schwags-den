@@ -12,8 +12,18 @@ const sockets = new Set(),
   secrets = new Set([owner])
 const fresh = () => randomBytes(32).toString("hex")
 
-async function connect(game = "table", key = fresh()) {
-  const ws = new WebSocket(base + "/api/" + game)
+async function post(type, fields = {}, game = "table", expected = 200) {
+  const response = await fetch(base.replace("ws:", "http:") + "/api/" + game, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key: fresh(), type, ...fields }),
+    redirect: "error",
+  })
+  assert.equal(response.status, expected)
+  return response.json()
+}
+async function connect(game = "table", key = fresh(), code = "") {
+  const ws = new WebSocket(base + "/api/" + game + (code ? "?room=" + code : ""))
   sockets.add(ws)
   secrets.add(key)
   // Broadcasts may arrive before the initiating peer receives its own reply.
@@ -60,11 +70,15 @@ async function connect(game = "table", key = fresh()) {
     }
   }
   return {
-    async call(type, fields = {}) {
+    assertQuiet() {
+      if (failure) throw failure
+      assert.equal(inbox.length, 0, "Unexpected broadcast in another room")
+    },
+    async call(type, fields = {}, expected = 200) {
       const seq = ++id
       ws.send(JSON.stringify({ id: seq, body: { type, key, ...fields } }))
       const reply = await receive((m) => m.id === seq, type + " reply")
-      assert.ok(reply.status === 200, game + " " + type + " failed")
+      assert.ok(reply.status === expected, game + " " + type + " failed")
       return reply.body
     },
     async event(name, match = () => true) {
@@ -94,26 +108,31 @@ function checkHand(state, me) {
 }
 
 async function poker() {
-  const host = await connect(),
-    lobby = await connect(),
-    viewer = await connect()
-  const guestKey = fresh(),
-    guest = await connect("table", guestKey)
-  const initial = await lobby.call("lobby")
-  assert.ok(!initial.code && !initial.hostAllowed, "Requires an empty poker lobby")
-  assert.ok((await host.call("lobby", { owner })).hostAllowed)
-  lobby.ping()
-  await lobby.event("pong")
-
-  const table = await host.call("create", {
+  const key = fresh(),
+    guestKey = fresh()
+  const initial = await post("lobby")
+  assert.ok(!initial.code && !initial.hostAllowed)
+  const before = await post("lobby", { owner })
+  assert.ok(before.hostAllowed && !before.rooms.length, "Requires an empty poker lobby")
+  const table = await post("create", {
+    key,
     owner,
     name: "Host",
     config: { ...defaultConfig, timer: 5 },
   })
   const { code } = table
+  const host = await connect("table", key, code),
+    viewer = await connect("table", fresh(), code),
+    guest = await connect("table", guestKey, code)
   let closed = false
   try {
-    await lobby.event("lobby", (b) => b.code === code)
+    await host.call("sync", { code })
+    host.ping()
+    await host.event("pong")
+    assert.deepEqual((await post("lobby")).rooms, [])
+    assert.ok(
+      (await post("lobby", { owner })).rooms.some((room) => room.code === code && !room.closed),
+    )
     const watching = await viewer.call("watch", { code })
     assert.ok(watching.spectator && watching.openPositions.includes(4))
     assert.ok((await guest.call("watch", { code })).spectator)
@@ -131,7 +150,7 @@ async function poker() {
     checkHand(await viewer.event("state", (s) => s.hand?.num === dealt.num), "")
 
     guest.close()
-    const resumed = await connect("table", guestKey)
+    const resumed = await connect("table", guestKey, code)
     const restored = await resumed.call("sync", { code })
     checkHand(restored, seat.me)
     const mine = (s) => s.hand.seats.find((t) => t.id === seat.me).cards
@@ -146,8 +165,10 @@ async function poker() {
     assert.ok(closed)
     for (const peer of [viewer, resumed])
       await peer.event("reset", (b) => b.code === code && !!b.error)
-    await lobby.event("lobby", (b) => b.code === "")
-    assert.ok(!(await lobby.call("lobby")).code)
+    assert.ok(
+      (await post("lobby", { owner })).rooms.some((room) => room.code === code && room.closed),
+    )
+    assert.ok(!(await post("lobby")).code)
   } finally {
     if (!closed) await host.call("close", { code })
   }
@@ -169,9 +190,68 @@ async function blackjack() {
   await observer.event("state", (s) => !s.seats.length)
 }
 
+async function isolation() {
+  // Reuse the same seat key deliberately. Routing must isolate even identical credentials.
+  const key = fresh()
+  const create = (name) => post("create", { key, name, owner, config: defaultConfig })
+  const [a, b] = await Promise.all([create("Alpha"), create("Bravo")])
+  assert.notEqual(a.code, b.code)
+  const hostA = await connect("table", key, a.code),
+    hostB = await connect("table", key, b.code)
+  await hostA.call("sync")
+  await hostB.call("sync")
+  await hostA.call("sync", { code: b.code }, 400)
+  await hostA.call("lobby", { owner }, 400)
+  await hostA.call("create", { owner }, 400)
+  await post("sync", { code: b.code, key }, "table?room=" + a.code, 400)
+  const guest = await connect("table", fresh(), a.code)
+  const joined = await guest.call("join", { name: "Guest", position: 1 })
+  await hostA.event("state", (s) => s.players.length === 2)
+  const ready = await hostA.call("stacks", { stacks: { [joined.me]: 10000, [a.me]: 10000 } })
+  await hostA.call("deal", { num: ready.num })
+  await guest.call("chat", { text: "Room A only" })
+  checkHand(await hostA.event("state", (s) => s.chat.length === 1), a.me)
+  const stateB = await hostB.call("sync")
+  assert.equal(stateB.code, b.code)
+  assert.equal(stateB.players.length, 1)
+  assert.ok(!stateB.hand && !stateB.chat.length)
+  await hostA.call("close")
+  await guest.event("reset")
+  await hostB.call("sync")
+  hostB.assertQuiet()
+  await hostB.call("close")
+  await post("create", {}, "blackjack", 403)
+  const [left, right] = await Promise.all([
+    post("create", { owner }, "blackjack"),
+    post("create", { owner }, "blackjack"),
+  ])
+  assert.notEqual(left.code, right.code)
+  const leftSeat = await connect("blackjack", key, left.code)
+  const rightSeat = await connect("blackjack", key, right.code)
+  const defaultSeat = await connect("blackjack")
+  await rightSeat.call("sync")
+  await defaultSeat.call("sync")
+  await leftSeat.call("sync", { code: right.code }, 400)
+  await post("sync", { code: right.code }, "table", 400)
+  await post("sync", { code: a.code }, "blackjack", 400)
+  const seat = await leftSeat.call("player", { name: "First" })
+  await leftSeat.call("bet", { amount: 200, rev: seat.rev })
+  for (const peer of [rightSeat, defaultSeat]) {
+    const state = await peer.call("sync")
+    assert.equal(state.seats.length, 0)
+    assert.ok(!state.me)
+    peer.assertQuiet()
+  }
+  assert.equal((await leftSeat.call("sync")).seats[0].bet, 200)
+  console.log(
+    "PASS simultaneous rooms, mismatched commands, private updates, resets and default blackjack isolation",
+  )
+}
+
 try {
   await poker()
   await blackjack()
+  await isolation()
   console.log(
     "PASS WebSocket lobby, seating, private deals, reconnect, turn alarm, table reset and blackjack",
   )

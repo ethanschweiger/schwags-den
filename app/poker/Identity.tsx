@@ -38,10 +38,12 @@ export function Avatar({ player }: { player: Player }) {
 }
 
 export function Invite({ state: table, copy }: { state: State; copy: (text: string) => void }) {
-  const url = location.origin + (location.search.includes("room=") ? "/?room=" + table.code : "/")
+  const url = location.origin + "/?room=" + table.code
   return (
     <>
-      <p>Friends can use this link to join the active table. No code needed.</p>
+      <p>
+        Room code <strong>{table.code}</strong> · Friends can open this link or enter the code.
+      </p>
       <label>
         Invite link
         <div className="input">

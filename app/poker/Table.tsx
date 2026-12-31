@@ -53,9 +53,11 @@ export function Table({
     <main className="table" data-felt={table.felt} data-deck={table.deckStyle}>
       <header>
         <div className="row">
-          <Logo />
+          <a href="/" className="homeLink" aria-label="Back to tables">
+            <Logo />
+          </a>
           <button className="roomCode" title="Invite players" onClick={() => open("invite")}>
-            Invite
+            {table.code}
             <Link2 />
           </button>
         </div>
