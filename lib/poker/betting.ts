@@ -1,5 +1,6 @@
 import { randomIndex, shuffle } from "../cards.ts"
-import { bombHand, capacity, count, money, roundNames, games } from "../shared.ts"
+import { planHand } from "../schedule.ts"
+import { capacity, count, money, roundNames, games } from "../shared.ts"
 import { type Room, type Seat, get, check, type Hand, log, pot, amount, Invalid } from "./model.ts"
 import { exchange } from "./badugi.ts"
 import { settle, pots } from "./settlement.ts"
@@ -28,12 +29,17 @@ export function deal(room: Room) {
     const start = randomIndex(players.length)
     players = [...players.slice(start), ...players.slice(0, start)]
   }
-  const options = { ...room.next }
-  const bomb = bombHand(options, room.completed)
-  if (bomb && options.bombGame) options.game = options.bombGame
+  const plan = planHand(room.next, {
+    completed: room.completed,
+    progress: room.progress,
+    orbitSize: room.orbitSize,
+    funded: players.length,
+  })
+  const { bomb } = plan
+  const options = { ...room.next, game: plan.game }
   room.auto = 0
   players = players.slice(0, capacity(options))
-  if (!room.progress) room.orbitSize = ready(room).length
+  room.orbitSize = plan.orbitSize
   const deck = shuffle()
   const seats: Seat[] = players.map((player) => ({
     id: player.id,
@@ -78,15 +84,10 @@ export function deal(room: Room) {
   }
   room.hand = hand
   room.button = seats[0].id
-  if (
-    room.next.mix.length &&
-    ++room.progress >= room.next.every * (room.next.orbit ? room.orbitSize : 1)
-  ) {
-    const rotation = room.next.mix
-    room.next.game = rotation[(rotation.indexOf(room.next.game) + 1) % rotation.length]
-    room.progress = 0
-  }
+  room.progress = plan.progress
+  room.next.game = plan.nextGame
   room.next.bomb = false
+  delete room.next.skipBomb
   log(
     room,
     "Hand #" +

@@ -1,0 +1,276 @@
+dialog:has(.modal.settings) {
+  width: min(560px, 95vw);
+}
+.setup:has(.ruleEditor),
+.ruleEditor,
+.rulePanel {
+  min-width: 0;
+}
+.ruleEditor {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 0.93rem;
+}
+.ruleEditor button {
+  font-size: inherit;
+}
+.ruleEditor .two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ruleEditor .input,
+.ruleEditor select {
+  min-height: 44px;
+  height: 44px;
+  margin-top: 5px;
+}
+.ruleEditor .input {
+  padding: 0 10px;
+  gap: 6px;
+}
+.ruleEditor .input input {
+  min-width: 0;
+}
+.ruleEditor svg {
+  width: 17px;
+  height: 17px;
+}
+.handPreview {
+  background: #12162c;
+  border: 1px solid #424966;
+  border-radius: 15px;
+  padding: 8px 10px 11px;
+  box-shadow: 0 6px 15px #080c1e30;
+  margin-bottom: 3px;
+}
+@media (min-height: 620px) {
+  .handPreview {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+}
+.handPreview strong {
+  font-size: 0.84rem;
+}
+.handPreview .row {
+  gap: 2px;
+  padding: 0 2px 5px;
+}
+.handPreview button {
+  font-size: 0.77rem;
+  background: none;
+  color: var(--lav);
+  padding: 0 6px;
+  min-height: 29px;
+}
+.handPreview button:disabled {
+  display: none;
+}
+.handPreview ol,
+.gameOrder {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 5px;
+}
+.handPreview ol {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.handPreview li {
+  background: #242941;
+  border: 1px solid #343a55;
+  border-radius: 9px;
+  padding: 6px 0;
+  text-align: center;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.handPreview li:first-child {
+  border-color: var(--lime);
+}
+.handPreview li span {
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  align-items: center;
+  color: #b4bad6;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.handPreview li svg {
+  width: 12px;
+  height: 12px;
+}
+.handPreview li.isBomb {
+  background: #393055;
+}
+.handPreview li.isBomb span:last-child {
+  color: #dfc5ff;
+}
+.handPreview small {
+  margin-top: 6px;
+  font-size: 0.76rem;
+}
+.rulePanel {
+  border-radius: 13px;
+  border: 1px solid #3c4261;
+  background: #191e36;
+}
+.ruleHeading {
+  width: 100%;
+  text-align: left;
+  min-height: 60px;
+  background: none;
+  gap: 11px;
+  padding: 9px 14px;
+  white-space: normal;
+}
+.ruleHeading span {
+  flex: 1;
+  min-width: 0;
+}
+.ruleHeading small {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 1px;
+}
+.ruleHeading svg {
+  color: var(--lav);
+}
+.ruleHeading[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.rulePanel:has([aria-expanded="true"]) {
+  border-color: #676693;
+  background: #202540;
+}
+.ruleBody:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 3px 14px 16px;
+}
+.ruleBody small {
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.ruleModes {
+  display: flex;
+  background: #13172d;
+  padding: 4px;
+  border-radius: 11px;
+  gap: 3px;
+}
+.ruleModes button,
+.pickGames button,
+.addGames button {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 6px;
+  font-size: 0.84rem;
+  gap: 5px;
+  color: #c2c8e1;
+  border-radius: 8px;
+}
+.ruleModes button {
+  background: none;
+}
+.ruleModes button[aria-pressed="true"] {
+  background: #3a4164;
+  color: white;
+  box-shadow: 0 1px 4px #090c1955;
+}
+.ruleModes.bombModes button {
+  font-size: 0.78rem;
+  padding: 0 3px;
+}
+.pickGames,
+.addGames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pickGames button {
+  flex: 1 0 26%;
+  background: #171c32;
+  border: 1px solid #444c6a;
+}
+.pickGames button[aria-pressed="true"] {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: #c7f68112;
+}
+.addGames button {
+  background: transparent;
+  border: 1px dashed #767ca2;
+  color: #d9d3ff;
+}
+.gameOrder li {
+  display: flex;
+  align-items: center;
+  background: #171c32;
+  border-radius: 10px;
+  padding: 3px 6px;
+  gap: 4px;
+}
+.gameOrder li b {
+  color: var(--lime);
+  font-size: 0.81rem;
+  min-width: 25px;
+  text-align: center;
+}
+.gameOrder strong {
+  flex: 1;
+}
+.gameOrder button {
+  background: none;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  color: #c9d1f7;
+}
+.gameOrder button:disabled {
+  opacity: 0.2;
+}
+.gameOrder button:not(:disabled):hover {
+  background: #414968;
+}
+.ruleEditor .toggle span {
+  white-space: normal;
+  text-align: left;
+}
+.ruleEditor .toggle i {
+  flex: none;
+}
+@media (max-width: 480px) {
+  .handPreview {
+    padding: 6px;
+  }
+  .handPreview ol {
+    gap: 3px;
+  }
+  .handPreview li {
+    font-size: 0.7rem;
+  }
+  .handPreview li span {
+    font-size: 0.62rem;
+  }
+  .handPreview li svg {
+    display: none;
+  }
+  .ruleBody:not([hidden]) {
+    padding: 2px 9px 12px;
+  }
+  .ruleModes.bombModes {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ruleModes.bombModes button {
+    min-height: 36px;
+  }
+}

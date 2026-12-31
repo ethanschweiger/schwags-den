@@ -6,7 +6,7 @@ import { type SendFn } from "./types.ts"
 import { useState } from "react"
 
 export function Settings({ table, submit }: { table: State; submit: SendFn }) {
-  const [config, update] = useState(table.next)
+  const [config, update] = useState({ ...table.next, forced: 0 })
   const [appearance, toggle] = useState(false),
     [felt, pickFelt] = useState(table.felt),
     [deckStyle, pickDeck] = useState(table.deckStyle)
@@ -77,8 +77,11 @@ export function Settings({ table, submit }: { table: State; submit: SendFn }) {
             submit({ type: "config", num: table.num, config: config })
           }}
         >
-          <p>Game and blind changes start next hand. Timer changes apply immediately.</p>
-          <Options config={config} update={update} full />
+          <Options config={config} update={update} table={table} />
+          <small>
+            Changes start next hand. The timer updates immediately.
+            {!!table.next.forced && " Saving removes the regular ante."}
+          </small>
           <button className="primary">Save settings</button>
         </form>
       )}

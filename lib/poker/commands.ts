@@ -1,3 +1,4 @@
+import { rotationChanged } from "../schedule.ts"
 import { money, felts, decks } from "../shared.ts"
 import { deal, action, draw, legal, run } from "./betting.ts"
 import {
@@ -250,13 +251,7 @@ function command(room: Room, request: Command) {
   }
   if (request.type === "config") {
     const opts = config(request.config)
-    if (
-      opts.orbit !== room.next.orbit ||
-      opts.game !== room.next.game ||
-      opts.every !== room.next.every ||
-      String(opts.mix) !== String(room.next.mix)
-    )
-      room.progress = 0
+    if (rotationChanged(room.next, opts)) room.progress = 0
     if (!opts.stand && !live) {
       room.entrants = []
       room.standing = []

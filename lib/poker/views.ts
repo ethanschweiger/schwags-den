@@ -87,6 +87,8 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
     hand,
     num: room.num,
     completed: room.completed,
+    progress: room.progress,
+    orbitSize: room.orbitSize,
     host: room.players[0].id,
     me: viewer?.id ?? "",
     spectator: viewer === null,

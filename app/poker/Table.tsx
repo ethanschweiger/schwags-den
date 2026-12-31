@@ -1,5 +1,6 @@
+import { planHand, upcoming } from "../../lib/schedule.ts"
 import { type State } from "../../lib/engine.ts"
-import { bombHand, games, money } from "../../lib/shared.ts"
+import { bombHand, drawGame, games, money } from "../../lib/shared.ts"
 import { IdleWarning } from "../IdleWarning.tsx"
 import { Personal } from "../Personal.tsx"
 import { Actions } from "./Actions.tsx"
@@ -46,10 +47,13 @@ export function Table({
   const host = table.me === table.host,
     me = table.players.find((player) => player.id === table.me)!,
     hand = table.hand
+  const cursor = upcoming(table)
+  const next = planHand(table.next, cursor)
+  const scheduled = bombHand({ ...table.next, bomb: false, skipBomb: false }, cursor.completed)
   const live = hand && hand.phase !== "done",
-    opts = live ? hand.opts : table.next
+    opts = live ? hand.opts : { ...table.next, game: next.game }
   const drawing = hand?.phase === "draw" && hand.actor === table.me && !table.pause
-  const onDeck = bombHand(table.next, table.completed)
+  const onDeck = next.bomb
   return (
     <main className="table" data-felt={table.felt} data-deck={table.deckStyle}>
       <header>
@@ -124,7 +128,12 @@ export function Table({
         <div className="row">
           {live && (
             <small>
-              Next · {table.next.game} · {money(table.next.sb)} / {money(table.next.bb)}
+              Next · {next.game} ·{" "}
+              {onDeck
+                ? next.double
+                  ? "Double bomb"
+                  : "Bomb pot"
+                : money(table.next.sb) + " / " + money(table.next.bb)}
             </small>
           )}
           {host ? (
@@ -135,8 +144,13 @@ export function Table({
                   Pause
                 </button>
               )}
-              {table.next.game !== "Badugi" && (
+              {(!drawGame(table.next.game) || table.next.bombGame) && (
                 <button
+                  title={
+                    onDeck
+                      ? "Skip this bomb pot without changing the schedule"
+                      : "Make just the next hand a bomb pot"
+                  }
                   className={onDeck ? "on" : ""}
                   onClick={() =>
                     send({
@@ -144,14 +158,18 @@ export function Table({
                       num: table.num,
                       config: {
                         ...table.next,
-                        bomb: !onDeck,
-                        bombEvery: onDeck && !table.next.bomb ? 0 : table.next.bombEvery,
+                        bomb: !onDeck && !scheduled,
+                        skipBomb: onDeck && scheduled,
                       },
                     })
                   }
                 >
                   <Bomb />
-                  {onDeck ? "Bomb next · " + money(table.next.ante) : "Bomb next"}
+                  {onDeck
+                    ? "Skip bomb · " + money(table.next.ante)
+                    : table.next.skipBomb
+                      ? "Restore bomb"
+                      : "Bomb next"}
                 </button>
               )}
               {live && (
@@ -195,11 +213,11 @@ export function Table({
             <Odds hand={hand} table={table} />
           </EquityBoundary>
         )}
-        {opts.straddle && <small>Straddle</small>}
+        {opts.straddle && !(live ? hand.bomb : onDeck) && <small>Straddle</small>}
         {!!opts.forced && <small>Ante {money(opts.forced)}</small>}
         {!!opts.seven && opts.game === games[0] && <small>7–2 · {money(opts.seven)}</small>}
         {!!opts.stand && <small>Stand Up · {money(opts.stand)}</small>}
-        {opts.game !== "Badugi" && table.next.rabbit && (
+        {!drawGame(opts.game) && table.next.rabbit && (
           <small title="Unplayed cards are shown after a hand ends before the river">
             Rabbit hunt on
           </small>
