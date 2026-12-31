@@ -147,6 +147,9 @@ async function poker() {
     checkHand(dealt, table.me)
     const pushed = await guest.event("state", (s) => s.hand?.num === dealt.num)
     checkHand(pushed, seat.me)
+    const waiting = dealt.hand.legal ? pushed : dealt
+    assert.deepEqual(waiting.hand.waiting, { type: "play", high: 100, call: 0 })
+    assert.equal(waiting.hand.legal, null)
     checkHand(await viewer.event("state", (s) => s.hand?.num === dealt.num), "")
 
     guest.close()
@@ -285,6 +288,13 @@ async function tripleDrawGame(game, size, bomb = false) {
     assert.equal(own.cards.length, size)
     assert.ok(own.cards.every((card) => card >= 0))
     const spectator = await watcher.event("state", (update) => update.hand?.seq === seq)
+    assert.equal(spectator.hand.waiting, null)
+    if (phase === "draw" && draws % 2 === 0) {
+      const other = peer === host ? guest : host
+      const waiting = await other.call("sync")
+      assert.deepEqual(waiting.hand.waiting, { type: "draw" })
+      assert.equal(waiting.hand.legal, null)
+    }
     assert.ok(spectator.hand.seats.every((player) => !("discarded" in player)))
     assert.ok(!("discards" in spectator.hand) && !("deck" in spectator.hand))
     assert.ok(spectator.hand.seats.every((player) => player.cards.every((card) => card === -1)))

@@ -3,6 +3,8 @@ import { type State } from "../../lib/engine.ts"
 import { bombHand, drawGame, games, money } from "../../lib/shared.ts"
 import { IdleWarning } from "../IdleWarning.tsx"
 import { Personal } from "../Personal.tsx"
+import { PreActions } from "./PreActions.tsx"
+import { useQueuedAction } from "./useQueuedAction.ts"
 import { Actions } from "./Actions.tsx"
 import { Countdown, Felt } from "./Felt.tsx"
 import { Logo } from "./Identity.tsx"
@@ -34,6 +36,8 @@ export function Table({
   send,
   open,
   busy,
+  online,
+  notify,
   offset,
   watchName,
 }: {
@@ -41,6 +45,8 @@ export function Table({
   send: SendFn
   open: (panel: Panel) => void
   busy: boolean
+  online: boolean
+  notify: (message: string) => void
   offset: number
   watchName: string
 }) {
@@ -52,7 +58,11 @@ export function Table({
   const scheduled = bombHand({ ...table.next, bomb: false, skipBomb: false }, cursor.completed)
   const live = hand && hand.phase !== "done",
     opts = live ? hand.opts : { ...table.next, game: next.game }
-  const drawing = hand?.phase === "draw" && hand.actor === table.me && !table.pause
+  const queue = useQueuedAction(table, online, busy, send, notify)
+  const drawing =
+    hand?.phase === "draw" &&
+    !table.pause &&
+    (hand.actor === table.me || (online && hand.waiting?.type === "draw"))
   const onDeck = next.bomb
   return (
     <main className="table" data-felt={table.felt} data-deck={table.deckStyle}>
@@ -273,7 +283,16 @@ export function Table({
         </div>
       ) : (
         <div className="console">
-          {hand && <Personal hand={hand} me={table.me} send={send} drawing={drawing} busy={busy} />}
+          {hand && (
+            <Personal
+              hand={hand}
+              me={table.me}
+              send={send}
+              drawing={drawing}
+              queue={queue}
+              busy={busy || !online}
+            />
+          )}
           {table.pause ? (
             <div className="row run">
               <strong>{table.pause}</strong>
@@ -295,6 +314,8 @@ export function Table({
             </div>
           ) : drawing ? null : hand?.phase === "run" ? (
             <Runouts hand={hand} host={host} send={send} />
+          ) : online && (hand?.waiting?.type === "play" || queue.ready) ? (
+            <PreActions table={table} queue={queue} />
           ) : hand?.legal ? (
             <Actions key={hand.num + "-" + hand.seq} table={table} send={send} busy={busy} />
           ) : live ? (

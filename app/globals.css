@@ -2279,3 +2279,50 @@ nav .avatar {
     grid-column: span 3;
   }
 }
+
+.preActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 77px;
+  max-width: 100%;
+}
+.preActions .row {
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.preActions button,
+.queueDraw {
+  min-width: 132px;
+  min-height: 48px;
+  padding: 0 14px;
+  background: var(--panel);
+  border-color: #505978;
+}
+.preActions svg {
+  width: 17px;
+  color: var(--muted);
+}
+.preActions button[aria-pressed="true"],
+.preActions .queued,
+.queueDraw[aria-pressed="true"] {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: #283a33;
+}
+.preActions [aria-pressed="true"] svg {
+  color: inherit;
+  stroke-width: 3;
+}
+@media (max-width: 480px) {
+  .preActions button,
+  .queueDraw {
+    min-width: 112px;
+    font-size: 0.88rem;
+    padding: 0 10px;
+    gap: 6px;
+  }
+}

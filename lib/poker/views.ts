@@ -2,7 +2,16 @@ import { drawValue } from "./draw.ts"
 import { drawGame } from "../shared.ts"
 import { describe } from "../cards.ts"
 import { legal } from "./betting.ts"
-import { type Room, member, check, type Player, pot, available, funded } from "./model.ts"
+import {
+  type Room,
+  type Hand,
+  member,
+  check,
+  type Player,
+  pot,
+  available,
+  funded,
+} from "./model.ts"
 import { pots } from "./settlement.ts"
 
 export function view(room: Room, key: string, rev: number) {
@@ -13,6 +22,24 @@ export function watch(room: Room, rev: number, knownRev?: number) {
   check(!room.closed, "This table has closed.")
   if (knownRev === rev) return { same: true, now: Date.now() }
   return tableView(room, null, rev)
+}
+
+// Only the waiting player needs a price. The biggest visible bet can be
+// below the price to call when a blind was short.
+function waitingTurn(hand: Hand, viewer: Player | null) {
+  if (!viewer || viewer.gone) return null
+  const index = hand.seats.findIndex((seat) => seat.id === viewer.id)
+  if (index < 0 || index === hand.actor || hand.seats[index].fold) return null
+  if (hand.phase === "draw") {
+    // Draws go once around the table, ending with the button at index zero.
+    const position = (seat: number) => seat || hand.seats.length
+    return position(index) > position(hand.actor) ? { type: "draw" as const } : null
+  }
+  if (hand.phase !== "play" || !viewer.stack) return null
+  const seat = hand.seats[index]
+  const due = Math.max(0, hand.high - seat.bet)
+  if (!due && seat.last >= 0) return null
+  return { type: "play" as const, high: hand.high, call: Math.min(viewer.stack, due) }
 }
 
 function tableView(room: Room, viewer: Player | null, rev: number) {
@@ -40,6 +67,7 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
     seq: currentHand.seq,
     pot: pot(currentHand) - currentHand.seats.reduce((sum, seat) => sum + seat.refund, 0),
     summary: currentHand.summary,
+    waiting: room.pause ? null : waitingTurn(currentHand, viewer),
     legal:
       viewer &&
       currentHand.phase === "play" &&

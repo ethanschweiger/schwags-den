@@ -26,6 +26,8 @@ The JSON command still includes a 64-character hexadecimal `key`. Send credentia
 4. After a successful write, the handler emits an internal [update](../worker/events.ts). The object builds a separate view for each subscribed connection. A successful socket command gets an `{id, status, body}` reply. Other connections receive `{event, body}` pushes for state or reset. Internal updates contain private state and must never be sent directly.
 5. A reconnect requests the current view using the saved seat key. The client checks for an interrupted join before falling back to watching. It never replays a bet because a lost reply can follow a committed move.
 
+A private hand view includes `waiting` for a seat still due to act or draw. Its betting price uses the actual high bet and the seat’s remaining stack, including short blinds. The selection itself lives only in React state in the current tab. Once the player becomes the actor, the client checks the price against `legal`, waits 300 ms and sends one ordinary move with the current hand number and turn sequence. Any raise cancels an exact call, even if the stack cap stays the same. A pause, disconnect, changed hand, new round or lost eligibility clears the selection. No queued move is stored in D1 or replayed on reconnect.
+
 ## Concurrency and timers
 
 Each object queues HTTP commands, socket messages and alarms on one promise chain. This matters because a D1 await can otherwise let a later command finish first. A rejected task releases the queue for the next one.

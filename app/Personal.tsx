@@ -1,5 +1,7 @@
 "use client"
 import { useRef, useState } from "react"
+import { actionLabel } from "./poker/queuedMoves.ts"
+import type { ActionQueue } from "./poker/useQueuedAction.ts"
 import { Eye, EyeOff } from "lucide-react"
 import type { State, Command } from "../lib/engine.ts"
 type HandView = NonNullable<State["hand"]>
@@ -39,7 +41,14 @@ export function Card({ id }: { id: number }) {
 }
 import { rank, suit } from "../lib/shared.ts"
 
-type Props = { hand: HandView; me: string; send: SendFn; drawing: boolean; busy: boolean }
+type Props = {
+  hand: HandView
+  me: string
+  send: SendFn
+  drawing: boolean
+  busy: boolean
+  queue: ActionQueue
+}
 
 function DrawControls({
   hand,
@@ -47,8 +56,20 @@ function DrawControls({
   seat,
   order,
   busy,
-}: Pick<Props, "hand" | "send" | "busy"> & { seat: HandView["seats"][number]; order: number[] }) {
-  const [choices, select] = useState<number[]>([])
+  queue,
+}: Pick<Props, "hand" | "send" | "busy" | "queue"> & {
+  seat: HandView["seats"][number]
+  order: number[]
+}) {
+  const [choices, setChoices] = useState<number[]>([])
+  const waiting = hand.actor !== seat.id
+  const queued = queue.choice?.kind === "draw"
+  const select = (cards: number[]) => {
+    queue.choose(null)
+    setChoices(cards)
+  }
+  const choice = { kind: "draw" as const, choices }
+  const label = actionLabel(choice)
   return (
     <div className="drawControls">
       <div className="personal">
@@ -80,22 +101,38 @@ function DrawControls({
       </div>
       <div className="drawPrompt">
         <strong>Draw {hand.street} of 3</strong>
-        <small>Tap the cards you want to replace.</small>
+        <small role="status">
+          {queued
+            ? "Queued · Change cards to cancel"
+            : waiting
+              ? "Choose cards before your turn"
+              : "Tap the cards you want to replace."}
+        </small>
         <div className="row">
           {!!choices.length && (
             <button disabled={busy} onClick={() => select([])}>
               Clear
             </button>
           )}
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => send({ type: "draw", choices, num: hand.num, seq: hand.seq })}
-          >
-            {choices.length
-              ? "Draw " + choices.length + (choices.length === 1 ? " card" : " cards")
-              : "Stand pat"}
-          </button>
+          {waiting || queued ? (
+            <button
+              key="queue"
+              aria-pressed={queued}
+              className="queueDraw"
+              onClick={() => queue.choose(queued ? null : choice)}
+            >
+              {queued ? label + " · Cancel" : "Queue " + label.toLowerCase()}
+            </button>
+          ) : (
+            <button
+              key="draw"
+              className="primary"
+              disabled={busy}
+              onClick={() => send({ type: "draw", choices, num: hand.num, seq: hand.seq })}
+            >
+              {label}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -107,7 +144,14 @@ export function Personal(props: Props) {
   return seat ? <Hand key={props.hand.num + "-" + props.me} {...props} seat={seat} /> : null
 }
 
-function Hand({ hand, send, seat, drawing, busy }: Props & { seat: HandView["seats"][number] }) {
+function Hand({
+  hand,
+  send,
+  seat,
+  drawing,
+  busy,
+  queue,
+}: Props & { seat: HandView["seats"][number] }) {
   const [order, setOrder] = useState(() => seat.cards.map((_, i) => i))
   const [drag, setDrag] = useState<{ i: number; x: number } | null>(null)
   const pointer = useRef<{
@@ -121,7 +165,15 @@ function Hand({ hand, send, seat, drawing, busy }: Props & { seat: HandView["sea
   const row = useRef<HTMLDivElement>(null)
   if (drawing)
     return (
-      <DrawControls key={hand.seq} hand={hand} send={send} seat={seat} order={order} busy={busy} />
+      <DrawControls
+        key={hand.street}
+        queue={queue}
+        hand={hand}
+        send={send}
+        seat={seat}
+        order={order}
+        busy={busy}
+      />
     )
   const all = seat.shown.every(Boolean)
   const shift = (src: number[], from: number, to: number) => {

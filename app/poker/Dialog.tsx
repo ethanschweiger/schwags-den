@@ -110,6 +110,17 @@ export function Help() {
         or the first live seat after the dealer if checked through. Later beaten hands muck. All
         winners at showdown must show.
       </p>
+      <strong>Queue an action</strong>
+      <p>
+        While you wait, tap an action to queue it privately. Tap again to cancel or choose another
+        to switch. Check cancels if someone bets. Check/Fold checks for free and folds to a bet.
+        Fold stays queued through raises. Call cancels on any raise, even if you’re all-in for less.
+      </p>
+      <p>
+        For a draw, select cards and tap Queue draw, or queue Stand pat with no cards selected.
+        Changing your selection cancels the queue. Keep this tab connected. Queued actions clear on
+        a pause, disconnect or new round.
+      </p>
       <strong>Bomb pots & runouts</strong>
       <p>
         Everyone posts the bomb amount instead of blinds. Badugi and 2–7 go straight to the first
