@@ -8,13 +8,14 @@
 
 ## At the table
 
+- **Run several tables.** Hosts can create poker and blackjack tables, copy a room invite and return to saved games from **My tables**. Guests can also enter the room code.
 - **Watch first.** Open an invite, follow the action and choose any open seat. Sit down mid-hand and play on the next deal.
 - **Set the house rules.** Rotate between Hold’em and four-, five- or six-card Omaha. Add a straddle, schedule double-board bomb pots or run an all-in twice.
 - **Review a hand.** Check the action log, see how side pots were split or download a session summary. Idle tables expire after 30 minutes. Watching alone won’t keep them open.
 
 ## Inside the game
 
-The React client connects over [WebSockets](lib/socket.ts) through a [Cloudflare Worker](worker/index.ts). Poker and blackjack each have a [Durable Object](worker/room.ts) that processes moves in order, saves state in D1 and sends each viewer a personalized update. Server alarms handle turn timers and idle resets even when everyone has closed the tab.
+The React client connects over [WebSockets](lib/socket.ts) through a [Cloudflare Worker](worker/index.ts). Each table has a [Durable Object](worker/room.ts) that processes moves in order, saves state in D1 and sends each viewer a personalized update. Server alarms handle turn timers and idle resets even when everyone has closed the tab.
 
 | Table event | What the code does |
 | --- | --- |
@@ -34,6 +35,6 @@ npm ci
 npm run dev
 ```
 
-Open the URL in `private/host-link.txt` to host a local poker game. Use the [setup guide](docs/setup.md) for multiplayer testing, deployment and free plan limits. Run `npm run check` to test the game and verify the deployment bundle without publishing.
+Open the URL in `private/host-link.txt`, choose **Host** and enter the key from `private/local-host-key.txt`. Share only the table invite or room code. Use the [setup guide](docs/setup.md) for multiplayer testing, deployment and free plan limits. Run `npm run check` to test the game and verify the deployment bundle without publishing.
 
-[Audio credits](public/audio-credits.txt) · [Manrope license](public/manrope-license.txt)
+[Local load tests](docs/benchmarks.md) · [Audio credits](public/audio-credits.txt) · [Manrope license](public/manrope-license.txt)
