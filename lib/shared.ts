@@ -33,7 +33,6 @@ export const value = (amount: number) => String(amount / 100)
 export const cents = (input: string) =>
   /^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(input.trim()) ? Math.round(Number(input) * 100) : -1
 export const bombHand = (config: Config, completed: number) =>
-  (!drawGame(config.game) || !!config.bombGame) &&
   !config.skipBomb &&
   (config.bomb || (config.bombEvery > 0 && (completed + 1) % config.bombEvery === 0))
 export const capacity = (config: Config) => (config.game === games[0] ? 9 : 6)

@@ -6,7 +6,6 @@ import {
   drawGame,
   money,
   games,
-  boardGames,
   type Game,
 } from "../../lib/shared.ts"
 import {
@@ -284,11 +283,19 @@ function HandPreview({ config, table }: Pick<OptionsProps, "config" | "table">) 
 }
 
 const bombModes = ["Off", "Next only", "Interval", "Every hand"]
+function bombVariants(config: Config) {
+  const variants = config.bombGame
+    ? [config.bombGame]
+    : config.mix.length
+      ? config.mix
+      : [config.game]
+  return { hasDraw: variants.some(drawGame), hasBoards: variants.some((game) => !drawGame(game)) }
+}
+
 function BombOptions({ config, update }: OptionsProps) {
   const set = (patch: Partial<Config>) => update({ ...config, ...patch })
   const mode = config.bombEvery === 1 ? 3 : config.bombEvery ? 2 : config.bomb ? 1 : 0
-  const hasDraw = [config.game, ...config.mix].some(drawGame)
-  const drawOnly = !config.mix.length && drawGame(config.game)
+  const { hasDraw, hasBoards } = bombVariants(config)
   return (
     <>
       <div className="ruleModes bombModes" role="group" aria-label="Bomb pot frequency">
@@ -303,7 +310,6 @@ function BombOptions({ config, update }: OptionsProps) {
                 bomb: index === 1,
                 bombEvery: index === 2 ? 5 : index === 3 ? 1 : 0,
                 skipBomb: false,
-                bombGame: drawOnly && !config.bombGame ? games[0] : config.bombGame,
               })
             }}
           >
@@ -335,19 +341,19 @@ function BombOptions({ config, update }: OptionsProps) {
               value={config.bombGame}
               onChange={(event) => set({ bombGame: event.target.value as Game | "" })}
             >
-              {!drawOnly && (
-                <option value="">
-                  {config.mix.length ? "Follow the rotation" : "Same as the table"}
-                </option>
-              )}
-              {boardGames.map((game) => (
+              <option value="">
+                {config.mix.length ? "Follow the rotation" : "Same as the table"}
+              </option>
+              {games.map((game) => (
                 <option key={game}>{game}</option>
               ))}
             </select>
           </label>
-          <Toggle on={config.double} change={(double) => set({ double })}>
-            Double board
-          </Toggle>
+          {hasBoards && (
+            <Toggle on={config.double} change={(double) => set({ double })}>
+              {hasDraw ? "Double board for Hold’em and Omaha only" : "Double board"}
+            </Toggle>
+          )}
           {mode === 2 && (
             <Toggle on={config.bomb} change={(bomb) => set({ bomb, skipBomb: false })}>
               Also bomb the next hand
@@ -360,11 +366,11 @@ function BombOptions({ config, update }: OptionsProps) {
           )}
           <small>
             {mode === 2 && "Count from the start of the session. "}
-            {config.bombGame
-              ? "A bomb replaces that slot with " + config.bombGame + ". The rotation keeps moving."
-              : hasDraw
-                ? "Draw games skip bombs. Choose a specific bomb game to replace those hands."
-                : "Everyone chips in and betting starts on the flop."}
+            {config.bombGame &&
+              config.mix.length > 0 &&
+              "The rotation continues after each replacement. "}
+            {hasDraw && "Draw games start at draw one, with no blinds or opening bets."}
+            {hasBoards && " Hold’em and Omaha start on the flop."}
           </small>
         </>
       )}
@@ -394,26 +400,15 @@ export function Options({ config, update, table }: OptionsProps) {
     .filter(Boolean)
     .join(" · ")
   const canHoldem = [config.game, ...config.mix, config.bombGame].includes(games[0])
+  const { hasDraw, hasBoards } = bombVariants(config)
+  const doubleLabel =
+    config.double && hasBoards ? (hasDraw ? " · Double on boards" : " · Double") : ""
   const panels = [
     {
       title: "Games",
       icon: <Layers />,
       summary: order.length ? order.join(" → ") : config.game,
-      content: (
-        <GamePicker
-          config={config}
-          update={(next) => {
-            if (
-              drawGame(next.game) &&
-              !next.mix.length &&
-              (next.bomb || next.bombEvery) &&
-              !next.bombGame
-            )
-              next.bombGame = games[0]
-            update(next)
-          }}
-        />
-      ),
+      content: <GamePicker config={config} update={update} />,
     },
     {
       title: "Bomb pots",
@@ -421,7 +416,7 @@ export function Options({ config, update, table }: OptionsProps) {
       summary:
         bomb +
         (config.bomb || config.bombEvery
-          ? (config.bombGame ? " · " + config.bombGame : "") + (config.double ? " · Double" : "")
+          ? (config.bombGame ? " · " + config.bombGame : "") + doubleLabel
           : ""),
       content: <BombOptions config={config} update={update} />,
     },

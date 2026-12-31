@@ -36,7 +36,7 @@ export function deal(room: Room) {
     funded: players.length,
   })
   const { bomb } = plan
-  const options = { ...room.next, game: plan.game }
+  const options = { ...room.next, game: plan.game, double: plan.double }
   room.auto = 0
   players = players.slice(0, capacity(options))
   room.orbitSize = plan.orbitSize
@@ -106,7 +106,11 @@ export function deal(room: Room) {
       transfer(room, seat, options.ante)
       seat.bet = 0
     }
-    log(room, "Bomb ante · " + money(options.ante))
+    log(room, "Bomb pot · " + money(options.ante) + " each")
+    if (drawGame(options.game)) {
+      hand.seq++
+      return startDraw(room)
+    }
     street(hand)
   } else {
     if (options.forced)
@@ -174,13 +178,7 @@ function advance(room: Room, after: number) {
     settle(room)
     return
   }
-  if (drawGame(hand.options.game)) {
-    street(hand)
-    hand.phase = "draw"
-    log(room, "Draw " + hand.street + " of 3")
-    nextDraw(room, 1)
-    return
-  }
+  if (drawGame(hand.options.game)) return startDraw(room)
   if (free.length <= 1) {
     hand.phase = "run"
     hand.runStart = hand.boards.map((board) => board.slice())
@@ -192,7 +190,15 @@ function advance(room: Room, after: number) {
   advance(room, 0)
 }
 
-// Draw clockwise from the small blind through the button, including all-ins.
+function startDraw(room: Room) {
+  const hand = room.hand!
+  street(hand)
+  hand.phase = "draw"
+  log(room, "Draw " + hand.street + " of 3")
+  nextDraw(room, 1)
+}
+
+// Draw clockwise from left of the button through the button, including all-ins.
 // The cursor is one-based so a folded button also ends the round correctly.
 function nextDraw(room: Room, cursor: number) {
   const hand = room.hand!

@@ -1,7 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { create, change, view } from "../lib/engine.ts"
-import { defaultConfig } from "../lib/shared.ts"
+import { draw, checkRound } from "./draw-helpers.mjs"
+import { defaultConfig, tripleDraw } from "../lib/shared.ts"
 import { preview, rotationOrder, upcoming, setRotation, rotationChanged } from "../lib/schedule.ts"
 
 function setup(config) {
@@ -75,9 +76,14 @@ test("rotation, extra next bomb and a recurring override agree with the next rea
     assert.deepEqual(list(room, 1), live)
   }
 })
-test("every-hand mode follows the mix and skips draw games unless a board game is selected", () => {
+test("every-hand mode includes draw games and still allows a fixed board game", () => {
   const room = setup({ mix: ["Hold’em", "Badugi", "PLO6"], bombEvery: 1 })
-  assert.deepEqual(labels(list(room, 4)), ["Hold’em bomb", "Badugi", "PLO6 bomb", "Hold’em bomb"])
+  assert.deepEqual(labels(list(room, 4)), [
+    "Hold’em bomb",
+    "Badugi bomb",
+    "PLO6 bomb",
+    "Hold’em bomb",
+  ])
   change(room, { type: "config", key: "host", config: { ...room.next, bombGame: "PLO4" } })
   assert.deepEqual(labels(list(room)), Array(5).fill("PLO4 bomb"))
 })
@@ -109,4 +115,49 @@ test("partially completed dealer orbits keep their place after side game changes
   change(room, { type: "config", key: "host", config: { ...room.next, every: 2, orbit: false } })
   assert.equal(room.progress, 0)
   assert.deepEqual(labels(list(room)), ["Hold’em", "Hold’em", "PLO5", "PLO5", "Hold’em"])
+})
+
+test("every-hand PLO4 → 2–7 → Badugi matches the preview and only doubles PLO4", () => {
+  const room = setup({
+    game: "PLO4",
+    mix: ["PLO4", tripleDraw, "Badugi"],
+    bombEvery: 1,
+    double: true,
+    ante: 375,
+  })
+  const cycle = ["PLO4 double", "2–7 Triple Draw bomb", "Badugi bomb"]
+  const planned = list(room, 6)
+  assert.deepEqual(labels(planned), [...cycle, ...cycle])
+  for (const plan of planned) {
+    deal(room)
+    const hand = room.hand
+    assert.equal(hand.bomb, true)
+    assert.equal(hand.options.game, plan.game)
+    assert.equal(hand.options.double, plan.double)
+    assert.equal(room.next.double, true)
+    assert.ok(hand.seats.every((seat) => seat.paid === 375 && seat.bet === 0))
+    if (plan.game === "PLO4") {
+      assert.deepEqual(
+        hand.boards.map((board) => board.length),
+        [3, 3],
+      )
+      finish(room)
+    } else {
+      assert.deepEqual(hand.boards, [])
+      for (let round = 1; round <= 3; round++) {
+        assert.equal(hand.street, round)
+        for (const actor of [1, 2, 0]) {
+          assert.equal(hand.actor, actor)
+          draw(room)
+        }
+        assert.equal(hand.phase, "play")
+        checkRound(room)
+      }
+      assert.equal(hand.phase, "done")
+      assert.equal(
+        hand.seats.reduce((sum, seat) => sum + seat.prize, 0),
+        1125,
+      )
+    }
+  }
 })

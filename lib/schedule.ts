@@ -1,4 +1,4 @@
-import { type Config, type Game, bombHand } from "./shared.ts"
+import { type Config, type Game, bombHand, drawGame } from "./shared.ts"
 
 export function rotationChanged(previous: Config, next: Config) {
   return (
@@ -33,7 +33,14 @@ export function planHand(config: Config, state: Schedule) {
     nextGame = config.mix[(config.mix.indexOf(config.game) + 1) % config.mix.length]
     progress = 0
   }
-  return { game, bomb, double: bomb && config.double, nextGame, progress, orbitSize }
+  return {
+    game,
+    bomb,
+    double: bomb && config.double && !drawGame(game),
+    nextGame,
+    progress,
+    orbitSize,
+  }
 }
 
 export function upcoming(table?: Schedule & { hand: { phase: string } | null }) {

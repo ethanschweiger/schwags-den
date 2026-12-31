@@ -83,11 +83,11 @@ Free-plan limits are shared across games. Check current pricing before a long se
 
 The [shared planner](../lib/schedule.ts) drives the five-hand preview, the table strip and the next deal. Rotation advances on deal. During a hand the preview counts that hand toward the next bomb interval, since the completed count advances only at settlement. Changing the order or cadence restarts the rotation. Editing a bounty or the timer keeps the current position.
 
-A recurring bomb counts from the start of the session. A one-off bomb or skip clears on deal without changing the interval. Following the rotation skips draw games for bombs. Choosing a fixed board game replaces that slot, including a draw slot, and the rotation continues. The regular ante control has been retired. Saving game rules clears an older regular ante. Bomb pots keep their own amount per player.
+A recurring bomb counts from the start of the session. A one-off bomb or skip clears on deal without changing the interval. Bombs follow the rotation unless a fixed game replaces that slot. The rotation continues either way. The planner applies double boards only when the resolved bomb game is Hold’em or Omaha. The hand stores that decision for settlement while the table keeps its double-board preference for later hands. The regular ante control has been retired. Saving game rules clears an older regular ante. Bomb pots keep their own amount per player.
 
 ## Pot-limit draw games
 
-Select `Badugi` or `2–7 Triple Draw` as the game or as a rotation entry. Up to six players receive four or five private cards respectively. The pot-limit betting engine runs before the first draw and after each of three draws. There are no boards, bomb pots, rabbit hunts or runouts on these hands.
+Select `Badugi` or `2–7 Triple Draw` as the game or as a rotation entry. Up to six players receive four or five private cards respectively. Ordinary hands start with blinds and pot-limit betting. For a bomb pot, each seat posts the configured amount up to its stack and goes directly to the first draw. Both paths use the same three draws and pot-limit betting after each draw. These hands have no boards, rabbit hunts or runouts.
 
 During `phase: "draw"` the actor submits `type: "draw"` with the current `num`, `seq` and an array of distinct zero-based card indices in `choices`. An empty array stands pat. Private reordering does not change these indices. Players with no chips left still draw. A departed player stands pat, as does a timed-out player if the host chooses to advance. A draw-game reveal also requires the current sequence so an old command cannot show a new card.
 

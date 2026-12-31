@@ -248,14 +248,14 @@ async function isolation() {
   )
 }
 
-async function tripleDrawGame(game, size) {
+async function tripleDrawGame(game, size, bomb = false) {
   const key = fresh(),
     other = fresh()
   const table = await post("create", {
     key,
     owner,
     name: "Host",
-    config: { ...defaultConfig, game },
+    config: { ...defaultConfig, game, bomb, double: bomb },
   })
   const host = await connect("table", key, table.code)
   const guest = await connect("table", other, table.code)
@@ -264,6 +264,13 @@ async function tripleDrawGame(game, size) {
   const seat = await guest.call("join", { name: "Guest", position: 1 })
   await host.call("stacks", { stacks: { [seat.me]: 10000, [table.me]: 10000 } })
   let state = await host.call("deal", { num: 0 })
+  assert.equal(state.hand.bomb, bomb)
+  assert.equal(state.hand.phase, bomb ? "draw" : "play")
+  assert.deepEqual(state.hand.boards, [])
+  if (bomb) {
+    assert.equal(state.hand.pot, 400)
+    assert.ok(state.hand.seats.every((seat) => seat.paid === 200 && seat.bet === 0))
+  }
   const peers = new Map([
     [table.me, host],
     [seat.me, guest],
@@ -300,7 +307,7 @@ async function tripleDrawGame(game, size) {
     assert.ok(draws <= 6 && moves <= 8)
   }
   assert.equal(draws, 6)
-  assert.equal(moves, 8)
+  assert.equal(moves, bomb ? 6 : 8)
   assert.equal(
     state.players.reduce((sum, player) => sum + player.stack, 0),
     20000,
@@ -311,13 +318,20 @@ async function tripleDrawGame(game, size) {
       .every((player) => player.shown.every(Boolean)),
   )
   await host.call("close")
-  console.log("PASS pot-limit " + game + " WebSocket draws, stand pat, privacy and payouts")
+  console.log(
+    "PASS pot-limit " +
+      game +
+      (bomb ? " bomb" : "") +
+      " WebSocket draws, stand pat, privacy and payouts",
+  )
 }
 
 try {
   await poker()
   await tripleDrawGame("Badugi", 4)
   await tripleDrawGame("2–7 Triple Draw", 5)
+  await tripleDrawGame("Badugi", 4, true)
+  await tripleDrawGame("2–7 Triple Draw", 5, true)
   await blackjack()
   await isolation()
   console.log(

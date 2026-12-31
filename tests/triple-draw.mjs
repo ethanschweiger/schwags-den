@@ -111,7 +111,12 @@ test("all-in six-handed redraws keep 52 cards distinct, private and never return
 })
 test("a 2–7 rotation slot skips board rules and supports a deliberate PLO bomb override", () => {
   const room = table(2, { game, mix: [game, "Hold’em"], bombEvery: 1, rabbit: true })
-  assert.ok(!room.hand.bomb)
+  assert.equal(room.hand.bomb, true)
+  assert.equal(room.hand.options.double, false)
+  assert.deepEqual(room.hand.boards, [])
+  assert.equal(room.hand.phase, "draw")
+  draw(room)
+  draw(room)
   bet(room, "fold")
   assert.ok(!room.hand.rabbit)
   assert.equal(room.next.game, "Hold’em")

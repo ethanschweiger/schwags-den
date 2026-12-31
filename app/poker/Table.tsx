@@ -115,7 +115,9 @@ export function Table({
                 : opts.game}
           </b>
           <span>
-            {money(opts.sb)} / {money(opts.bb)}
+            {(live ? hand.bomb : onDeck)
+              ? "Bomb · " + money(opts.ante) + " each"
+              : money(opts.sb) + " / " + money(opts.bb)}
           </span>
           <small>{hand ? "Hand #" + hand.num : "Play chips only"}</small>
           {!!table.next.timer && (
@@ -144,34 +146,32 @@ export function Table({
                   Pause
                 </button>
               )}
-              {(!drawGame(table.next.game) || table.next.bombGame) && (
-                <button
-                  title={
-                    onDeck
-                      ? "Skip this bomb pot without changing the schedule"
-                      : "Make just the next hand a bomb pot"
-                  }
-                  className={onDeck ? "on" : ""}
-                  onClick={() =>
-                    send({
-                      type: "config",
-                      num: table.num,
-                      config: {
-                        ...table.next,
-                        bomb: !onDeck && !scheduled,
-                        skipBomb: onDeck && scheduled,
-                      },
-                    })
-                  }
-                >
-                  <Bomb />
-                  {onDeck
-                    ? "Skip bomb · " + money(table.next.ante)
-                    : table.next.skipBomb
-                      ? "Restore bomb"
-                      : "Bomb next"}
-                </button>
-              )}
+              <button
+                title={
+                  onDeck
+                    ? "Skip this bomb pot without changing the schedule"
+                    : "Make just the next hand a bomb pot"
+                }
+                className={onDeck ? "on" : ""}
+                onClick={() =>
+                  send({
+                    type: "config",
+                    num: table.num,
+                    config: {
+                      ...table.next,
+                      bomb: !onDeck && !scheduled,
+                      skipBomb: onDeck && scheduled,
+                    },
+                  })
+                }
+              >
+                <Bomb />
+                {onDeck
+                  ? "Skip bomb · " + money(table.next.ante)
+                  : table.next.skipBomb
+                    ? "Restore bomb"
+                    : "Bomb next"}
+              </button>
               {live && (
                 <button className="negative" onClick={() => open("void")}>
                   <CircleStop />

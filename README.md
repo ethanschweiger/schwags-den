@@ -10,7 +10,7 @@
 
 - **Run several tables.** Hosts can create poker and blackjack tables, copy a room invite and return to saved games from **My tables**. Guests can also enter the room code.
 - **Watch first.** Open an invite, follow the action and choose any open seat. Sit down mid-hand and play on the next deal.
-- **Set the house rules.** Rotate between Hold’em, four-, five- or six-card Omaha, Badugi and 2–7 Triple Draw. Add a straddle, schedule double-board bomb pots or run an all-in twice.
+- **Set the house rules.** Rotate between Hold’em, four-, five- or six-card Omaha, Badugi and 2–7 Triple Draw. Schedule bomb pots for any game, add a straddle or run an all-in twice. For a bomb on every hand in a mix, choose **Every hand** and **Follow the rotation**. Double boards apply only to Hold’em and Omaha. Badugi and 2–7 go straight to draw one, with pot-limit betting after each draw.
 - **Play triple-draw Badugi.** Keep or replace up to four cards per draw. Aim for four different ranks and suits, with aces low.
 - **Play 2–7 Triple Draw.** Draw up to five cards each round. Aces play high, straights and flushes count against you, and an unsuited 7-5-4-3-2 wins against any other ranks.
 - **Review a hand.** Check the action log, see how side pots were split or download a session summary. Idle tables expire after 30 minutes. Watching alone won’t keep them open.

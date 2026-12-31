@@ -1,4 +1,4 @@
-import { type Config, games, drawGame, money, capacity } from "../shared.ts"
+import { type Config, games, money, capacity } from "../shared.ts"
 
 export class Invalid extends Error {}
 
@@ -41,10 +41,7 @@ export function config(options: Config): Config {
     ante: amount(options.ante),
     bombEvery: amount(options.bombEvery, 0, 100),
     orbit: !!options.orbit,
-    bombGame:
-      options.bombGame && !drawGame(options.bombGame) && games.includes(options.bombGame)
-        ? options.bombGame
-        : "",
+    bombGame: options.bombGame && games.includes(options.bombGame) ? options.bombGame : "",
     rabbit: !!options.rabbit,
     seven: amount(options.seven ?? 0, 0),
     stand: amount(options.stand ?? 0, 0),

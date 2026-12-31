@@ -112,9 +112,11 @@ export function Help() {
       </p>
       <strong>Bomb pots & runouts</strong>
       <p>
-        Everyone posts the ante and starts on the flop. Double boards split the pot. When an all-in
-        closes betting before the river, the host chooses one or two runs. Odd chips go to the first
-        board, then clockwise from the button.
+        Everyone posts the bomb amount instead of blinds. Badugi and 2–7 go straight to the first
+        draw, with a pot-limit betting round after each of three draws. Hold’em and Omaha start on
+        the flop. Only these games can split the pot across two boards. When an all-in closes
+        betting before the river, the host chooses one or two runs. Odd chips go to the first board,
+        then clockwise from the button.
       </p>
       <strong>House rules</strong>
       <p>

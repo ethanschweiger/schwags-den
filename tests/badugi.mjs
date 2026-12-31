@@ -168,7 +168,12 @@ test("mixed rotation skips board features on Badugi and keeps them for the next 
     double: true,
     rabbit: true,
   })
-  assert.equal(room.hand.bomb, false)
+  assert.equal(room.hand.bomb, true)
+  assert.equal(room.hand.options.double, false)
+  assert.deepEqual(room.hand.boards, [])
+  assert.equal(room.hand.phase, "draw")
+  draw(room)
+  draw(room)
   bet(room, "fold")
   assert.equal(room.hand.rabbit, false)
   assert.ok(room.hand.seats.every((seat) => !seat.shown.some(Boolean)))
