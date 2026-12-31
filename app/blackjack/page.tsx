@@ -1,7 +1,7 @@
 "use client"
 import {useState,useRef,useEffect} from "react"
 import {IdleWarning} from "../IdleWarning"
-import {startPolling} from "../../lib/polling"
+import {GameError,gameSocket,type GameSocket} from "../../lib/socket"
 import {IDLE_MINUTES} from "../../lib/idle"
 import {Card} from "../Personal"
 import {money,cents,value} from "../../lib/shared"
@@ -17,35 +17,49 @@ export default function Blackjack(){
  const [s,show]=useState<BJView|null>(null),[name,rename]=useState(""),[bet,wager]=useState("5"),[busy,lock]=useState(false),[msg,note]=useState(""),[edit,manage]=useState(false)
  const key=useRef(""),pending=useRef(false),timer=useRef(0)
  function toast(t:string){note(t);clearTimeout(timer.current);timer.current=window.setTimeout(()=>note(""),3200)}
- // A sync that started before a seat change must not undo the new seat.
- const generation=useRef(0)
- async function send(type:string,extra:Partial<BJAction>={},signal?:AbortSignal){
-  const sync=type==="sync"
-  if(pending.current||!key.current)return
-  if(!sync){pending.current=true;lock(true);generation.current++}
-  const request=generation.current
-  const stale=()=>signal?.aborted||request!==generation.current
-  try{
-   const timeout=AbortSignal.timeout(9000)
-   const body=sync?{key:key.current,type}:{key:key.current,type,rev:s?.rev,name,...extra}
-   const res=await fetch("/api/blackjack",{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout,body:JSON.stringify(body)})
-   const data=await res.json() as BJView&{error?:string}
-   if(stale())return
-   if(!res.ok||data.error){toast(data.error||"Reconnecting to blackjack…");return false}
-   show(prev=>prev&&prev.rev>data.rev?prev:data)
+ const socket=useRef<GameSocket|null>(null),current=useRef<BJView|null>(null)
+ const [online,setOnline]=useState(true)
+ function apply(data:BJView){
+   const prev=current.current
+   if(prev&&(prev.rev>data.rev||prev.rev===data.rev&&(prev.now??0)>(data.now??0)))return
+   current.current=data;show(data)
    if(data.cleared){manage(false);wager("5");toast("Idle table reset. Take a seat to play again.")}
-   if(!sync){manage(false);if(type==="dealer"||type==="player")localStorage.setItem("bj-name",name)}
-  }catch{if(!stale())toast("Reconnecting to blackjack…");return false}
-  finally{if(!sync&&!stale()){pending.current=false;lock(false)}}
+ }
+ async function send(type:string,extra:Partial<BJAction>={}){
+   if(pending.current||!key.current)return
+   const client=socket.current
+   if(!client?.ready){toast("Reconnecting to blackjack…");return}
+   pending.current=true;lock(true)
+   try{
+     const data=await client.request<BJView>({key:key.current,type,rev:s?.rev,name,...extra})
+     if(socket.current!==client)return
+     apply(data);manage(false)
+     if(type==="dealer"||type==="player")localStorage.setItem("bj-name",name)
+   }catch(e){if(socket.current===client)toast((e as Error).message)}
+   finally{pending.current=false;if(socket.current===client)lock(false)}
  }
  useEffect(()=>{
-  key.current=localStorage.getItem("bj-seat")||crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","")
-  localStorage.setItem("bj-seat",key.current)
-  rename(localStorage.getItem("bj-name")||localStorage.getItem("rc-name")||"")
-  return()=>{generation.current++;clearTimeout(timer.current)}
+   key.current=localStorage.getItem("bj-seat")||crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","")
+   localStorage.setItem("bj-seat",key.current)
+   rename(localStorage.getItem("bj-name")||localStorage.getItem("rc-name")||"")
+   const client=gameSocket<BJView>("/api/blackjack",{
+     async subscribe(request){apply(await request<BJView>({key:key.current,type:"sync"}))},
+     status:setOnline,
+     receive(message){if(message.event==="state")apply(message.body)}
+   })
+   socket.current=client
+   let syncing=false
+   const heartbeat=window.setInterval(async()=>{
+     if(!current.current?.me||!client.ready||syncing)return
+     syncing=true
+     try{
+       const data=await client.request<BJView>({key:key.current,type:"sync"})
+       if(socket.current===client)apply(data)
+     }catch(e){if(e instanceof GameError&&socket.current===client)client.reconnect()}
+     finally{syncing=false}
+   },15000)
+   return()=>{socket.current=null;client.close();clearTimeout(timer.current);clearInterval(heartbeat)}
  },[])
- const mode=s?.me?"blackjack":s?.dealer||s?.seats.length?"spectator":"lobby"
- useEffect(()=>startPolling(mode,signal=>send("sync",{},signal),{immediate:!s}),[mode])
  const dealer=!!s?.me&&s.me===s.dealer?.id
  const me=s?.seats.find(p=>p.id===s.me)
  const turn=s?.seats.find(p=>p.id===s.turn)
@@ -91,5 +105,5 @@ export default function Blackjack(){
  </div>
  <p className="bjNotes">Six decks · One split per player · Split aces get one card each · Bets in 0.02 increments · Independent of poker · Resets after {IDLE_MINUTES} idle minutes</p>
  </>}
- </section>{msg&&<div className="notice" role="status">{msg}</div>}</main>
+ </section>{(msg||!online)&&<div className="notice" role="status">{msg||"Reconnecting to blackjack…"}</div>}</main>
 }

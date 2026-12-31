@@ -30,7 +30,7 @@ Setup creates a dedicated D1 database with a random name and applies the schema.
 
 ### Stage offline
 
-Run `npm run cloud:stage` to upload the tested build and connect D1 with the Worker’s public route and preview URLs disabled. This creates a separate poker host key on this computer. Only its verifier goes to Cloudflare. The staging command uses the same Worker and database as a later launch.
+Run `npm run cloud:stage` to upload the tested build with the Worker’s public route and preview URLs disabled. Wrangler connects D1 and registers the SQLite-backed Durable Object class used for WebSockets. This creates a separate poker host key on this computer. Only its verifier goes to Cloudflare. The staging command uses the same Worker and database as a later launch.
 
 ### Publish when ready
 
@@ -46,7 +46,9 @@ To take the game offline again, run `npm run cloud:stage`. This keeps the databa
 
 ### Usage limits
 
-Cloudflare currently allows [100,000 Worker requests a day](https://developers.cloudflare.com/workers/platform/pricing/) on its Free plan. Static assets are served directly. Game actions and refreshes reach the Worker. Six active players polling every 1.8 seconds for four hours use about 48,000 refresh requests before moves, spectators and other traffic. The quota is shared across the account.
+The [Workers Free plan](https://developers.cloudflare.com/workers/platform/pricing/) includes 100,000 Worker requests per day across the account. Each browser opens a WebSocket for the game. Moves and table updates travel over that connection. Opening a tab or reconnecting starts a new request.
+
+[Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) have separate request, duration and storage limits. Cloudflare counts the initial connection and charges one request per 20 incoming WebSocket messages. Outgoing messages are free. [WebSocket hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) lets an idle room sleep while clients stay connected.
 
 [D1 has separate limits](https://developers.cloudflare.com/d1/platform/pricing/) on reads, writes and storage. Free limits can interrupt play. Check usage in the dashboard before long sessions. Hosting terms can change.
 
@@ -56,4 +58,6 @@ Keep `private/`, `.dev.vars`, `wrangler.cloud.json` and `.wrangler/` out of Git 
 
 ## Tests
 
-`npm test` runs local tests with synthetic data. `npm run check` also checks TypeScript, builds the client and runs a Wrangler dry run. The separate `tests/live.mjs` script changes table state and requires a disposable loopback server and its matching `TEST_OWNER` key.
+`npm test` runs local tests with synthetic data. `npm run check` also checks TypeScript, builds the client and runs a Wrangler dry run.
+
+For integration tests, use an empty, disposable loopback server and set `TEST_OWNER` to its local host key. Both scripts change table state. Run `node tests/realtime.mjs` to exercise WebSocket updates, private cards, reconnection, turn expiry and blackjack. Run `node tests/live.mjs` to test six-player scenarios through the HTTP API.

@@ -3,21 +3,24 @@ import {available,change,create,Invalid,member,tick,view,watch,type Command,type
 import {IDLE_MS,IDLE_MINUTES,deadline,expired} from "../../../lib/idle"
 import {randomIndex} from "../../../lib/cards"
 
-const active="json_extract(state,'$.single')=1 AND json_extract(state,'$.closed')=0"
+import type {Publish} from "../../../worker/events.ts"
+
+export const active="json_extract(state,'$.single')=1 AND json_extract(state,'$.closed')=0"
 // A stale read must never delete a table where somebody just acted.
 type Saved={code:string,revision:number,touched:number}
-async function removeExpired(db:D1Database,row:Saved){
+export async function removeExpired(db:D1Database,row:Saved,publish:Publish){
  const hit=await db.prepare("DELETE FROM rooms WHERE code=? AND revision=? AND touched<=? AND json_extract(state,'$.closed')=0")
    .bind(row.code,row.revision,Date.now()-IDLE_MS).run()
+ if(hit.meta.changes)publish({game:"expired",code:row.code})
  return hit.meta.changes>0
 }
 
-async function lobbyCode(db:D1Database){
+async function lobbyCode(db:D1Database,publish:Publish){
  for(let i=0;i<6;i++){
    const row=await db.prepare("SELECT code,revision,touched FROM rooms WHERE "+active+" LIMIT 1").first<Saved>()
    if(!row)return ""
    if(!expired(row.touched))return row.code
-   await removeExpired(db,row)
+   await removeExpired(db,row,publish)
  }
  throw new Invalid("Lobby changed. Refresh to try again.")
 }
@@ -32,7 +35,7 @@ const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const code=()=>Array.from({length:6},()=>alphabet[randomIndex(alphabet.length)]).join("")
 const send=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store, private"}})
 
-export async function POST(req:Request){
+export async function POST(req:Request,publish:Publish=()=>{}){
   try{
     const db=env.DB!
     if(!req.headers.get("content-type")?.startsWith("application/json"))return send({error:"JSON required."},400)
@@ -41,19 +44,22 @@ export async function POST(req:Request){
     const b=JSON.parse(raw) as Command
     if(!b||typeof b.key!=="string"||!/^[0-9a-f]{64}$/.test(b.key))throw new Invalid("Invalid seat key.")
     if(b.type==="lobby"){
-      return send({code:await lobbyCode(db),hostAllowed:await owner(b.owner)})
+      return send({code:await lobbyCode(db,publish),hostAllowed:await owner(b.owner)})
     }
     if(b.type==="create"){
       if(!await owner(b.owner))throw new Invalid("Open the private host shortcut to start a game.")
       // Hosting works even if the previous table went idle while nobody was online.
-      if(await lobbyCode(db))throw new Invalid("A table is already open. Refresh to join it.")
+      if(await lobbyCode(db,publish))throw new Invalid("A table is already open. Refresh to join it.")
       for(let i=0;i<4;i++){
         const r={...create(code(),b.key,b.name,b.config),single:1}
         if(b.avatar)change(r,{...b,type:"avatar"})
         const touched=Date.now()
         const hit=await db.prepare("INSERT OR IGNORE INTO rooms(code,revision,state,touched) SELECT ?,1,?,? WHERE NOT EXISTS (SELECT 1 FROM rooms WHERE "+active+")")
           .bind(r.code,JSON.stringify(r),touched).run()
-        if(hit.meta.changes)return send({...view(r,b.key,1),idleUntil:deadline(touched)})
+        if(hit.meta.changes){
+          publish({game:"poker",room:r,rev:1,touched,created:true})
+          return send({...view(r,b.key,1),idleUntil:deadline(touched)})
+        }
       }
       throw new Invalid("A table is already open. Refresh to join it.")
     }
@@ -64,7 +70,7 @@ export async function POST(req:Request){
       const r=JSON.parse(row.state) as Room,rev=row.revision
       if(r.closed)throw new Invalid("This table has closed.")
       if(expired(row.touched)){
-        if(!await removeExpired(db,row))continue
+        if(!await removeExpired(db,row,publish))continue
         return send({error:"This table has closed. It was idle for "+IDLE_MINUTES+" minutes."},410)
       }
       // Watching never refreshes activity or changes a live game.
@@ -72,7 +78,10 @@ export async function POST(req:Request){
       if(b.type==="restore"&&await owner(b.owner)&&(r as Room & {single?:number}).single===1){
         r.players[0].key=b.key
         const saved=await db.prepare("UPDATE rooms SET state=?,revision=revision+1 WHERE code=? AND revision=?").bind(JSON.stringify(r),b.code,rev).run()
-        if(saved.meta.changes)return send({...view(r,b.key,rev+1),idleUntil:deadline(row.touched)})
+        if(saved.meta.changes){
+          publish({game:"poker",room:r,rev:rev+1,touched:row.touched})
+          return send({...view(r,b.key,rev+1),idleUntil:deadline(row.touched)})
+        }
         continue
       }
       if(b.type!=="join"&&b.type!=="seats")member(r,b.key)
@@ -89,6 +98,7 @@ export async function POST(req:Request){
       const result=await db.prepare("UPDATE rooms SET state=?,revision=revision+1,touched=? WHERE code=? AND revision=?")
         .bind(JSON.stringify(r),touched,b.code,rev).run()
       if(!result.meta.changes)continue
+      publish({game:"poker",room:r,rev:rev+1,touched})
       if(advanced&&b.type!=="sync")continue
       if(b.type==="leave"||b.type==="close")return send({left:true})
       return send({...view(r,b.key,rev+1),idleUntil:deadline(touched)})

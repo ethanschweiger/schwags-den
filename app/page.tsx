@@ -2,7 +2,7 @@
 import oddsWorkerURL from "../lib/odds-worker.ts?worker&url"
 import {Component} from "react"
 import {IdleWarning} from "./IdleWarning"
-import {startPolling} from "../lib/polling"
+import {GameError,gameSocket,type GameSocket,type RequestGame} from "../lib/socket"
 import {IDLE_MINUTES} from "../lib/idle"
 import {Card,Personal} from "./Personal"
 import {playHits,rabbitDelay,setVolume,silence,soundVolume,tableSounds,unlock,type Effect} from "../lib/table-sound"
@@ -375,13 +375,9 @@ function Table({s,send,open,busy,offset,watchName}:{s:State,send:SendFn,open:(p:
 }
 
 function fresh(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("")}
-async function api(data:Partial<Command>,signal?:AbortSignal){
- const timeout=AbortSignal.timeout(12000)
- const res=await fetch("/api/table",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout})
- const body=await res.json() as State & {same?:boolean,left?:boolean,error?:string}
- if(!res.ok)throw new Error(body.error||"Could not reach the table.")
- return body
-}
+type TableReply=State&{same?:boolean,left?:boolean}
+const seatGone=(error:unknown)=>error instanceof GameError&&/no longer seated|has closed|No table|valid six-character|expired/i.test(error.message)
+
 class TableBoundary extends Component<{children:ReactNode,recover:()=>Promise<void>},{failed:boolean,retrying:boolean}>{
  state={failed:false,retrying:false}
  retriedAt=0
@@ -409,15 +405,34 @@ class TableBoundary extends Component<{children:ReactNode,recover:()=>Promise<vo
 export default function Page(){
  const [s,set]=useState<State|null>(null),[allowed,allow]=useState(false),[invite,prefill]=useState(""),[panel,open]=useState<Panel>(""),[busy,lock]=useState(false),[toast,note]=useState(""),[online,onlineSet]=useState(true)
  const [watchName,setWatchName]=useState("")
- const claiming=useRef(false)
+ const claiming=useRef(false),socket=useRef<GameSocket|null>(null)
+ // An interrupted join may already have claimed a chair. Recover with a
+ // read-only sync using that key before falling back to spectator mode.
+ const seating=useRef<{key:string,code?:string,name?:string}|null>(null)
  const key=useRef(""),pending=useRef(false),tm=useRef(0),state=useRef<State|null>(null),offset=useRef(0)
  const notify=(t:string)=>{note(t);clearTimeout(tm.current);tm.current=window.setTimeout(()=>note(""),3600)}
- const reset=(code:string)=>{
- sessionStorage.removeItem("watch-"+code);if(localStorage.getItem("rc-"+code)===key.current)localStorage.removeItem("rc-"+code);key.current="";state.current=null;set(null);open("");prefill("");history.replaceState(null,"","/")
+ const reset=(code:string,reconnect=true)=>{
+   sessionStorage.removeItem("watch-"+code)
+   if(localStorage.getItem("rc-"+code)===key.current)localStorage.removeItem("rc-"+code)
+   seating.current=null;key.current="";state.current=null;set(null);open("");prefill("");history.replaceState(null,"","/")
+   if(reconnect)socket.current?.reconnect()
  }
  const apply=(r:State)=>{
- if(state.current&&((state.current.rev>r.rev&&state.current.spectator===r.spectator)||(!state.current.spectator&&r.spectator)))return
- state.current=r;offset.current=r.now-Date.now();set(r)
+   const previous=state.current
+   if(previous&&(previous.code!==r.code||previous.rev>r.rev||(!previous.spectator&&r.spectator)))return
+   state.current=r;offset.current=r.now-Date.now();set(r)
+ }
+ const enter=(r:State,k:string,name?:string)=>{
+   key.current=k;claiming.current=false;seating.current=null
+   if(r.spectator){
+     setWatchName(name||"")
+     sessionStorage.setItem("watch-"+r.code,name||"")
+   }else{
+     localStorage.setItem("rc-"+r.code,k)
+     sessionStorage.removeItem("watch-"+r.code)
+   }
+   if(name)localStorage.setItem("rc-name",name)
+   apply(r)
  }
  useEffect(()=>{
  window.addEventListener("pointerdown",unlock)
@@ -431,124 +446,133 @@ export default function Page(){
  return()=>{clearTimeout(tm.current);window.removeEventListener("pointerdown",unlock);window.removeEventListener("click",unlock);window.removeEventListener("keydown",unlock)}
  },[])
  useEffect(()=>{
- if(s?.code)return
- return startPolling("lobby",async signal=>{
- const stale=()=>signal.aborted||!!state.current||pending.current
- if(stale())return
- try{
- const owner=localStorage.getItem("sd-owner")||undefined
- const data=await api({type:"lobby",key:fresh(),owner},signal) as State&{hostAllowed:boolean}
- if(stale())return
- let legacy=new URLSearchParams(location.search).get("room")?.toUpperCase()
- if(legacy&&legacy!==data.code){
-   try{await api({type:"seats",code:legacy,key:fresh()},signal)}
-   catch(e){
-     if(!/has closed|No table|valid six-character/.test((e as Error).message))throw e
-     if(stale())return
-     localStorage.removeItem("rc-"+legacy);sessionStorage.removeItem("watch-"+legacy)
-     history.replaceState(null,"","/");legacy=undefined
+   async function subscribe(request:RequestGame){
+     async function recoverSeat(code:string){
+       const attempt=seating.current
+       if(!attempt||attempt.code&&attempt.code!==code)return false
+       try{
+         const seat=await request<State>({type:"sync",code,key:attempt.key})
+         enter(seat,attempt.key,attempt.name)
+         return true
+       }catch(e){
+         if(!seatGone(e))throw e
+         seating.current=null
+         return false
+       }
+     }
+     const active=state.current
+     if(active){
+       if(active.spectator&&await recoverSeat(active.code))return
+       try{
+         const r=await request<State>({type:active.spectator?"watch":"sync",code:active.code,key:key.current})
+         if(state.current?.code===active.code)apply(r)
+         return
+       }catch(e){
+         if(!seatGone(e))throw e
+         reset(active.code,false);notify((e as Error).message)
+       }
+     }
+
+     const owner=localStorage.getItem("sd-owner")||undefined
+     const data=await request<{code:string,hostAllowed:boolean}>({type:"lobby",key:fresh(),owner})
+     let legacy=new URLSearchParams(location.search).get("room")?.toUpperCase()
+     if(legacy&&legacy!==data.code){
+       try{await request({type:"seats",code:legacy,key:fresh()})}
+       catch(e){
+         if(!seatGone(e))throw e
+         localStorage.removeItem("rc-"+legacy);sessionStorage.removeItem("watch-"+legacy)
+         history.replaceState(null,"","/");legacy=undefined
+       }
+     }
+     const code=legacy||data.code
+     allow(data.hostAllowed);prefill(code)
+     if(!data.code)claiming.current=false
+     if(!code){seating.current=null;return}
+     if(await recoverSeat(code))return
+     const saved=localStorage.getItem("rc-"+code)
+     const watching=sessionStorage.getItem("watch-"+code)
+     const restore=claiming.current&&data.hostAllowed&&!legacy
+     if(!saved&&!restore&&!watching)return
+     const keyNow=restore||!saved?fresh():saved
+     if(restore){claiming.current=false;seating.current={key:keyNow,code}}
+     try{
+       const r=await request<State>({type:restore?"restore":saved?"sync":"watch",key:keyNow,code,owner:restore?owner:undefined})
+       enter(r,keyNow,r.spectator?watching||undefined:undefined)
+     }catch(e){
+       if(!seatGone(e))throw e
+       seating.current=null
+       localStorage.removeItem("rc-"+code);sessionStorage.removeItem("watch-"+code)
+       if(legacy)history.replaceState(null,"","/")
+     }
    }
-   if(stale())return
- }
- const code=legacy||data.code
- allow(data.hostAllowed)
- if(!data.code)claiming.current=false
- prefill(code)
- if(code){
- const saved=localStorage.getItem("rc-"+code)
- const watching=sessionStorage.getItem("watch-"+code)
- const restore=claiming.current&&data.hostAllowed&&!legacy
- if(saved||restore||watching){
- const keyNow=restore||!saved?fresh():saved
- try{
- const r=await api({type:restore?"restore":saved?"sync":"watch",key:keyNow,code,owner:restore?owner:undefined},signal)
- if(stale())return
- claiming.current=false;key.current=keyNow
- if(r.spectator)setWatchName(watching!)
- else{sessionStorage.removeItem("watch-"+code);localStorage.setItem("rc-"+code,keyNow)}
- apply(r);onlineSet(true);return
- }catch(e){
- if(stale())return
- if(/no longer seated|has closed|No table/.test((e as Error).message)){
- localStorage.removeItem("rc-"+code);sessionStorage.removeItem("watch-"+code)
- if(legacy)history.replaceState(null,"","/")
- }else throw e
- }
- }
- }
- onlineSet(true)
- }catch{
- if(!stale())onlineSet(false)
- return false
- }
- })
- },[s?.code])
- const code=s?.code
- const mode=s?.spectator?"spectator":s?.host===s?.me?"host":"poker"
- useEffect(()=>{
- if(!code)return
- return startPolling(mode,async signal=>{
- const active=state.current
- if(!active||active.code!==code||pending.current)return
- const stale=()=>signal.aborted||state.current?.code!==code||state.current.spectator!==active.spectator
- try{
- const r=await api({type:active.spectator?"watch":"sync",key:key.current,code,rev:active.rev},signal)
- if(stale())return
- if(!r.same)apply(r)
- onlineSet(true)
- }catch(e){
- if(stale())return
- const msg=(e as Error).message
- if(/no longer seated|has closed|No table/.test(msg)){reset(code);notify(msg);return}
- onlineSet(false)
- return false
- }
- },{
- immediate:false,
- wakeIn:()=>{
-   const current=state.current
-   const end=current?.hand?.until||current?.auto
-   if(end&&!current?.spectator)return end-Date.now()-offset.current
- }
- })
- },[code,mode])
+   const client=gameSocket<State>("/api/table",{
+     subscribe,
+     status:onlineSet,
+     receive(message){
+       const current=state.current
+       if(message.event==="lobby"){
+         if(!current)prefill(message.body.code)
+       }else if(current&&current.code===message.body.code){
+         if(message.event==="reset"){
+           reset(current.code);notify(message.body.error)
+         }else if(message.body.spectator===current.spectator&&message.body.me===current.me){
+           apply(message.body)
+         }
+       }
+     }
+   })
+   socket.current=client
+   let syncing=false
+   const heartbeat=window.setInterval(async()=>{
+     const active=state.current
+     if(!active||active.spectator||active.host!==active.me||!client.ready||syncing)return
+     syncing=true
+     try{
+       const r=await client.request<TableReply>({type:"sync",key:key.current,code:active.code,rev:active.rev})
+       if(socket.current===client&&state.current?.code===active.code&&!r.same)apply(r)
+     }catch(e){
+       if(socket.current!==client||state.current?.code!==active.code)return
+       if(seatGone(e)){reset(active.code);notify((e as Error).message)}
+       else if(e instanceof GameError)client.reconnect()
+     }finally{syncing=false}
+   },7000)
+   return()=>{socket.current=null;clearInterval(heartbeat);client.close()}
+ },[])
  const send:SendFn=async data=>{
- if(pending.current)return false
- if(s?.spectator&&data.type==="leave"){reset(s.code);return true}
- pending.current=true;lock(true);note("")
- const k=s?key.current:fresh()
- try{
- const r=await api({key:k,code:s?.code,rev:s?.rev,...data,owner:data.type==="create"?localStorage.getItem("sd-owner")||undefined:undefined})
- if(s&&state.current?.code!==s.code)return false
- if(r.left){reset(s!.code);return true}
- if(!s||data.type==="join"){
-   key.current=k
-   if(r.spectator){
-     setWatchName(data.name!)
-     sessionStorage.setItem("watch-"+r.code,data.name!)
-   }else{
-     localStorage.setItem("rc-"+r.code,k)
-     sessionStorage.removeItem("watch-"+r.code)
+   if(pending.current)return false
+   if(s?.spectator&&data.type==="leave"){reset(s.code);return true}
+   const client=socket.current
+   if(!client?.ready){notify("Reconnecting…");return false}
+   pending.current=true;lock(true);note("")
+   const k=s?key.current:fresh()
+   if(data.type==="join"||data.type==="create")seating.current={key:k,code:s?.code,name:data.name}
+   try{
+     const r=await client.request<TableReply>({key:k,code:s?.code,rev:s?.rev,...data,owner:data.type==="create"?localStorage.getItem("sd-owner")||undefined:undefined})
+     if(socket.current!==client||s&&state.current?.code!==s.code)return false
+     if(r.left){reset(s!.code);return true}
+     if(!s||data.type==="join"){
+       enter(r,k,data.name)
+       if(!location.search)history.replaceState(null,"","/")
+     }else apply(r)
+     return true
+   }catch(e){
+     if(socket.current!==client||s&&state.current?.code!==s.code)return false
+     if(e instanceof GameError)seating.current=null
+     const message=(e as Error).message
+     if(data.type==="join"&&/name/i.test(message))open("name")
+     if(seatGone(e)&&(s?.code||data.code))reset(s?.code||data.code!)
+     notify(message);return false
    }
-   localStorage.setItem("rc-name",data.name!)
-   if(!location.search)history.replaceState(null,"","/")
- }
- apply(r);onlineSet(true)
- return true
- }catch(e){
-   const message=(e as Error).message
-   if(data.type==="join"&&/name/i.test(message))open("name")
-   if(/has closed|No table/.test(message)&&(s?.code||data.code))reset(s?.code||data.code!)
-   notify(message);return false
- }
- finally{pending.current=false;lock(false)}
+   finally{pending.current=false;if(socket.current===client)lock(false)}
  }
  const submit:SendFn=async data=>{const ok=await send(data);if(ok)open("");return ok}
  const copy=async(t:string)=>{try{await navigator.clipboard.writeText(t);notify("Copied to clipboard")}catch{notify("Select the link to copy it.")}}
  return <>
  {s?<TableBoundary key={s.code} recover={async()=>{
  const current=key.current
- const latest=await api({type:s.spectator?"watch":"sync",code:s.code,key:current})
+ const client=socket.current
+ if(!client?.ready)throw new Error("Reconnecting…")
+ const latest=await client.request<State>({type:s.spectator?"watch":"sync",code:s.code,key:current})
  if(current===key.current&&state.current?.code===s.code)apply(latest)
  }}><Table s={s} watchName={watchName} busy={busy} send={send} open={open} offset={offset.current}/></TableBoundary>:<Lobby allowed={allowed} key={invite} invite={invite} send={send} busy={busy} open={open}/>}
  {panel&&<Modal name={panel} close={()=>open("")}>

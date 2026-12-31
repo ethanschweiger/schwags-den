@@ -1,8 +1,9 @@
 import {env} from "cloudflare:workers"
 import {deadline,expired} from "../../../lib/idle"
 import {bjChange,bjView,newTable,type BJ,type BJAction} from "../../../lib/blackjack"
+import type {Publish} from "../../../worker/events.ts"
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store, private"}})
-export async function POST(req:Request){
+export async function POST(req:Request,publish:Publish=()=>{}){
  const db=env.DB!
  if(!req.headers.get("content-type")?.startsWith("application/json"))return reply({error:"Use JSON."},400)
  const b=await req.json().catch(()=>null) as BJAction
@@ -17,7 +18,9 @@ export async function POST(req:Request){
    const empty={...newTable(),version:version+1}
    const reset=await db.prepare("UPDATE rooms SET state=?,revision=revision+1,touched=? WHERE code='BLACKJACK' AND revision=?")
      .bind(JSON.stringify(empty),now,rev).run()
-   if(!reset.meta.changes||b.type==="player"||b.type==="dealer")continue
+   if(!reset.meta.changes)continue
+   publish({game:"blackjack",table:empty,touched:now,cleared:true})
+   if(b.type==="player"||b.type==="dealer")continue
    return reply({...bjView(empty,b.key,empty.version),now,cleared:true})
   }
   const touched=b.type==="sync"&&row?row.touched:now
@@ -28,7 +31,10 @@ export async function POST(req:Request){
   if(b.type!=="sync")t.version=version+1
   const result=row?await db.prepare("UPDATE rooms SET state=?,revision=revision+1,touched=? WHERE code='BLACKJACK' AND revision=?").bind(JSON.stringify(t),touched,rev).run()
    :await db.prepare("INSERT OR IGNORE INTO rooms(code,revision,state,touched) VALUES('BLACKJACK',1,?,?)").bind(JSON.stringify(t),touched).run()
-  if(result.meta.changes)return reply(current())
+  if(result.meta.changes){
+    publish({game:"blackjack",table:t,touched})
+    return reply(current())
+  }
  }
  return reply({error:"Table busy. Try again."},409)
 }

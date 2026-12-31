@@ -10,6 +10,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api", "/api/*"]
   },
+  "durable_objects": {
+    "bindings": [{"name": "CARD_ROOMS", "class_name": "CardRoom"}]
+  },
+  "migrations": [
+    {"tag": "v1", "new_sqlite_classes": ["CardRoom"]}
+  ],
   "d1_databases": [
     {
       "binding": "DB",

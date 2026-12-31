@@ -14,12 +14,13 @@
 
 ## Inside the game
 
-Vite builds the React client as static files. A [Cloudflare Worker](worker/index.ts) runs the TypeScript game engine for the poker and blackjack APIs. D1 stores the table state. [Polling](lib/polling.ts) slows down for spectators and pauses in hidden tabs unless a seat needs a heartbeat.
+The React client connects over [WebSockets](lib/socket.ts) through a [Cloudflare Worker](worker/index.ts). Poker and blackjack each have a [Durable Object](worker/room.ts) that processes moves in order, saves state in D1 and sends each viewer a personalized update. Server alarms handle turn timers and idle resets even when everyone has closed the tab.
 
 | Table event | What the code does |
 | --- | --- |
 | Two players pick the same seat | The [table API](app/api/table/route.ts) checks the saved revision before writing and rechecks the seat if another move landed first. |
 | A spectator joins mid-hand | The [game engine](lib/engine.ts) builds a separate view that hides unrevealed hole cards, seat keys, chat and private stats. |
+| A connection drops during a bet | The client reconnects and requests the latest view for that seat. It never resends a bet automatically. |
 | Players reveal their hands after an all-in | A [Web Worker](lib/odds-worker.ts) calculates [equity](lib/odds.ts) across the remaining boards for each pot. |
 
 The [hand evaluator tests](tests/poker.mjs) check all 2,598,960 five-card combinations and 7,462 distinct hand ranks. The suite also covers [spectator privacy](tests/spectator.mjs), [idle resets](tests/idle.mjs) and [sound timing](tests/sound.mjs).

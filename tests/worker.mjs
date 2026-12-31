@@ -8,13 +8,19 @@ const hooks = registerHooks({resolve(id,context,next){
   return next(id.startsWith(".")&&!id.endsWith(".ts")?id+".ts":id,context)
 }})
 const {default: worker} = await import("../worker/index.ts")
+const {nextDeadline} = await import("../worker/room.ts")
+const {POST:poker} = await import("../app/api/table/route.ts")
+const {POST:blackjack} = await import("../app/api/blackjack/route.ts")
+const services = {CARD_ROOMS:{getByName(game){
+  return {fetch:game==="poker"?poker:blackjack}
+}}}
 hooks.deregister()
 
 function request(path, method = "POST", headers = {}) {
   return worker.fetch(new Request("https://test.invalid" + path, {
     method, headers: {"Content-Type":"application/json", ...headers},
     body: method === "POST" ? "{}" : undefined,
-  }))
+  }),services)
 }
 
 test("Worker rejects unknown routes and unsafe API requests", async () => {
@@ -22,9 +28,10 @@ test("Worker rejects unknown routes and unsafe API requests", async () => {
   for(const path of ["/api/table","/api/blackjack"]){
     const get = await request(path, "GET")
     assert.equal(get.status,405)
-    assert.equal(get.headers.get("Allow"), "POST")
+    assert.equal(get.headers.get("Allow"), "GET, POST")
     assert.equal((await request(path, "POST", {Origin:"https://other.invalid"})).status,403)
     assert.equal((await request(path, "POST", {"Content-Length":"33000"})).status,413)
+    assert.equal((await request(path,"GET",{Upgrade:"websocket",Origin:"https://unrelated.invalid"})).status,403)
     const invalid = await request(path,"POST",{Origin:"https://test.invalid"})
     assert.equal(invalid.status,400)
     assert.match(invalid.headers.get("Cache-Control"),/no-store/)
@@ -41,4 +48,34 @@ test("local config exposes only build output and reserves API paths for the Work
   assert.deepEqual(config.assets.run_worker_first,["/api","/api/*"])
   assert.equal(config.d1_databases[0].binding,"DB")
   assert.equal(config.d1_databases[0].database_id,"00000000-0000-4000-8000-000000000000")
+})
+
+test("poker alarms prioritize turn, auto-deal, host absence, idle and close", () => {
+  const now = 100000
+  const room = {hand:{until:now+5000},hostSeen:now,auto:0}
+  const frame = {game:"poker",room,touched:now}
+  assert.equal(nextDeadline(frame,now), now+5000)
+  room.hand.until=0
+  room.auto=now+2500
+  assert.equal(nextDeadline(frame,now), now+2500)
+  room.auto=0
+  assert.equal(nextDeadline(frame,now), now+16001)
+  room.pause="Paused by host"
+  assert.equal(nextDeadline(frame,now), now+1800000)
+  room.closed=true
+  assert.equal(nextDeadline(frame,now), null)
+  assert.equal(nextDeadline({game:"expired",code:"ABCDEF"},now), null)
+})
+
+test("blackjack alarms advance past away notices and stop on empty tables", () => {
+  const now=30000
+  const table={seats:[{seen:now}],dealer:null,round:0,phase:"bets"}
+  const frame={game:"blackjack",table,touched:now}
+  assert.equal(nextDeadline(frame,now),now+35001)
+  assert.equal(nextDeadline(frame,now+35001),now+180000)
+  table.dealer={seen:now}
+  assert.equal(nextDeadline(frame,now+35001),now+90001)
+  table.seats=[]
+  table.dealer=null
+  assert.equal(nextDeadline(frame,now),null)
 })
