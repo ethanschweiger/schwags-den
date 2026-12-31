@@ -1,3 +1,4 @@
+import { badugi } from "./badugi.ts"
 import { best } from "../cards.ts"
 import { money } from "../shared.ts"
 import { type Hand, type Seat, check, type Room, log, get, finishPending, funded } from "./model.ts"
@@ -66,7 +67,15 @@ function showdown(hand: Hand, parts: ReturnType<typeof pots>, scores: Map<Seat, 
 
 export function rabbitHunt(room: Room) {
   const hand = room.hand
-  if (!hand || !room.next.rabbit || hand.phase !== "done" || hand.street >= 3 || hand.rabbit) return
+  if (
+    !hand ||
+    hand.options.game === "Badugi" ||
+    !room.next.rabbit ||
+    hand.phase !== "done" ||
+    hand.street >= 3 ||
+    hand.rabbit
+  )
+    return
   const start = hand.boards[0].length
   const count = hand.boards.length
   if (hand.deck.length < (5 - start) * count) return
@@ -100,9 +109,13 @@ export function rabbitHunt(room: Room) {
 export function settle(room: Room) {
   const hand = room.hand!
   const live = hand.seats.filter((seat) => !seat.fold)
-  const scores = hand.boards.map(
-    (board) => new Map(live.map((seat) => [seat, live.length > 1 ? best(seat.cards, board) : 0])),
-  )
+  const drawGame = hand.options.game === "Badugi"
+  const scores = drawGame
+    ? [new Map(live.map((seat) => [seat, badugi(seat.cards).score]))]
+    : hand.boards.map(
+        (board) =>
+          new Map(live.map((seat) => [seat, live.length > 1 ? best(seat.cards, board) : 0])),
+      )
   const parts = pots(hand)
   for (const [idx, { total, eligible, refund }] of parts.entries()) {
     if (refund) {
@@ -135,6 +148,12 @@ export function settle(room: Room) {
     }
   }
   showdown(hand, parts, scores)
+  if (drawGame) {
+    for (const seat of live) {
+      if (seat.shown.every(Boolean) && seat.prize)
+        hand.summary.push(get(room, seat).name + " · " + badugi(seat.cards).description)
+    }
+  }
   for (const seat of hand.seats) {
     const player = get(room, seat)
     player.stack += seat.prize + seat.refund
@@ -169,7 +188,7 @@ export function settle(room: Room) {
       " · " +
       hand.options.game +
       " · " +
-      hand.boards.map(face).join(" / ") +
+      (drawGame ? hand.street + " draws" : hand.boards.map(face).join(" / ")) +
       "\n" +
       hand.seats
         .map(

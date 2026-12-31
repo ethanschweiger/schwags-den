@@ -79,6 +79,14 @@ Free-plan limits are shared across games. Check current pricing before a long se
 | [socket.mjs](../tests/socket.mjs) | The upgrade now includes only the public room code. Subscribe by watching that room and keep the reconnect and no-replay checks. |
 | [worker.mjs](../tests/worker.mjs) | Replace the game-name stub with a routing probe to verify the exact object selected, including the default blackjack exception. |
 
+## Pot-limit Badugi
+
+Select `Badugi` as the game or as a rotation entry. Up to six players receive four private cards. The pot-limit betting engine runs before the first draw and after each of three draws. There are no boards, bomb pots, rabbit hunts or runouts on these hands.
+
+During `phase: "draw"` the actor submits `type: "draw"` with the current `num`, `seq` and an array of distinct zero-based card indices in `choices`. An empty array stands pat. Private reordering does not change these indices. Players with no chips left still draw. A departed player stands pat, as does a timed-out player if the host chooses to advance. A Badugi reveal also requires the current sequence so an old command cannot show a new card.
+
+The server keeps discarded cards out of views. Only earlier rounds’ discards can replenish an exhausted deck. The public seat label shows the count or stand pat. Each player sees their own best hand. The evaluator tries all 15 subsets, maximizes the number of distinct ranks and suits, then compares ace-low ranks from high to low. Scores feed the same side-pot, split and showdown rules as the other games.
+
 ## Where to change poker rules
 
 Keep [engine.ts](../lib/engine.ts) as the entry point for callers. The modules below share plain data so tests can drive a hand without a Worker.
@@ -88,6 +96,7 @@ Keep [engine.ts](../lib/engine.ts) as the entry point for callers. The modules b
 | Room, player and hand types, validation, seats and ledger | [model.ts](../lib/poker/model.ts) |
 | Permissions, commands, pauses and timers | [commands.ts](../lib/poker/commands.ts) |
 | Deals, legal sizes, action order and runouts | [betting.ts](../lib/poker/betting.ts) |
+| Badugi low hand scoring and draw replacements | [badugi.ts](../lib/poker/badugi.ts) |
 | Pots, refunds, showdown and hand history | [settlement.ts](../lib/poker/settlement.ts) |
 | 7–2 and Stand Up transfers | [side-games.ts](../lib/poker/side-games.ts) |
 | Player and spectator responses | [views.ts](../lib/poker/views.ts) |

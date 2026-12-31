@@ -84,6 +84,17 @@ export function Help() {
         You get four, five or six cards. Use exactly two of them and three from the board. A pot
         raise equals calling, then raising by the pot after your call.
       </p>
+      <strong>Pot-limit Badugi</strong>
+      <p>
+        Start with four private cards. Bet before the first draw and after each of three draws. Tap
+        up to four cards to replace them, or stand pat to keep your hand. Draws start left of the
+        button. All-in players still draw.
+      </p>
+      <p>
+        Count the largest set of cards with different ranks and suits. Four beats three, three beats
+        two, and two beats one. For equal lengths, compare from the highest card down. Lower wins,
+        aces are low, and suits never break ties. A♠ 2♥ 3♦ 4♣ is the best hand.
+      </p>
       <strong>Actions & privacy</strong>
       <p>
         Check to pass, call to match, or fold to give up the pot. Raises are the total for the
@@ -104,7 +115,7 @@ export function Help() {
         each dealt player. In Stand Up, win a pot outright to sit. The last standing pays everyone
         else. Payments are limited by available chips. A departing participant resets that round.
       </p>
-      <strong>Hand rankings</strong>
+      <strong>Hold’em and Omaha hand rankings</strong>
       <p>
         Straight flush, four of a kind, full house, flush, straight, three of a kind, two pair,
         pair, high card.

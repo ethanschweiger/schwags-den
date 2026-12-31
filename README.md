@@ -1,6 +1,6 @@
 <h1 align="center"><img src="public/favicon.svg" width="30" alt=""> Schwag’s Den</h1>
 
-<p align="center">A multiplayer card room for home games with friends.<br>Texas Hold’em, pot-limit Omaha and blackjack, all with play chips.</p>
+<p align="center">A multiplayer card room for home games with friends.<br>Texas Hold’em, pot-limit Omaha, pot-limit Badugi and blackjack, all with play chips.</p>
 
 <p align="center"><a href="docs/setup.md"><strong>Run locally</strong></a> &nbsp;·&nbsp; <a href="docs/setup.md#cloudflare-free">Host on Cloudflare</a> &nbsp;·&nbsp; <a href="docs/architecture.md">Architecture</a> &nbsp;·&nbsp; <a href="lib/engine.ts">Poker engine</a> &nbsp;·&nbsp; <a href="tests">Tests</a></p>
 
@@ -10,7 +10,8 @@
 
 - **Run several tables.** Hosts can create poker and blackjack tables, copy a room invite and return to saved games from **My tables**. Guests can also enter the room code.
 - **Watch first.** Open an invite, follow the action and choose any open seat. Sit down mid-hand and play on the next deal.
-- **Set the house rules.** Rotate between Hold’em and four-, five- or six-card Omaha. Add a straddle, schedule double-board bomb pots or run an all-in twice.
+- **Set the house rules.** Rotate between Hold’em, four-, five- or six-card Omaha and Badugi. Add a straddle, schedule double-board bomb pots or run an all-in twice.
+- **Play triple-draw Badugi.** Keep or replace up to four cards per draw. Aim for four different ranks and suits, with aces low.
 - **Review a hand.** Check the action log, see how side pots were split or download a session summary. Idle tables expire after 30 minutes. Watching alone won’t keep them open.
 
 ## Inside the game

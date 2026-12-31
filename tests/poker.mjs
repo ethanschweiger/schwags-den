@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { best, describe, score, unit, shuffle } from "../lib/cards.ts"
 import { change, create, view, legal, settle, tick } from "../lib/engine.ts"
-import { games, defaultConfig, capacity } from "../lib/shared.ts"
+import { games, boardGames, defaultConfig, capacity } from "../lib/shared.ts"
 const cards = (s) =>
   s.split(" ").map((t) => "23456789TJQKA".indexOf(t[0]) + 13 * "shdc".indexOf(t[1]))
 test("exhaustive five-card categories and distinct tie-break ranks", () => {
@@ -168,7 +168,7 @@ test("voluntary reveals toggle individually and together, required winners stay 
     const key = "secret0",
       id = r.players[0].id
     const other = () => view(r, "secret1", 1).hand.seats.find((s) => s.id === id).cards
-    const reveal = (type, index) => change(r, { type, key, num: 1, index })
+    const reveal = (type, index) => change(r, { type, key, num: 1, seq: r.hand.seq, index })
     reveal("show", 0)
     assert.ok(other()[0] >= 0)
     reveal("hide", 0)
@@ -178,12 +178,19 @@ test("voluntary reveals toggle individually and together, required winners stay 
     assert.equal(other().filter((x) => x === -1).length, 1)
     reveal("hide", -1)
     assert.ok(other().every((x) => x === -1))
-    while (r.hand.phase === "play") move(r, legal(r).call ? "call" : "check")
+    while (r.hand.phase !== "done") {
+      if (r.hand.phase === "draw") {
+        const { seats, actor, num, seq } = r.hand
+        const player = r.players.find((player) => player.id === seats[actor].id)
+        change(r, { type: "draw", choices: [], key: player.key, num, seq })
+      } else move(r, legal(r).call ? "call" : "check")
+    }
     const winner = r.hand.seats.find((s) => s.prize > 0)
     assert.throws(
       () =>
         change(r, {
           type: "hide",
+          seq: r.hand.seq,
           key: r.players.find((p) => p.id === winner.id).key,
           num: 1,
           index: 0,
@@ -289,7 +296,7 @@ test("table net ledger outlives departures without disclosing private stats", ()
 })
 
 test("automatic rabbit hunt uses real unplayed deck in order, preserves payouts and actual hand labels", () => {
-  for (const game of games)
+  for (const game of boardGames)
     for (const double of [false, true])
       for (const street of [0, 1, 2, 3]) {
         if (double && !street) continue
@@ -322,7 +329,7 @@ test("automatic rabbit hunt uses real unplayed deck in order, preserves payouts 
 })
 
 test("heads-up PLO bomb pots below one big blind allow both players to open and reraise", () => {
-  for (const game of games.slice(1))
+  for (const game of boardGames.slice(1))
     for (const double of [false, true]) {
       const r = setup({ game, bb: 100, ante: 40, bombEvery: 1, double }, 3)
       assert.equal(legal(r).min, 100)

@@ -1,3 +1,4 @@
+import { badugi } from "./badugi.ts"
 import { describe } from "../cards.ts"
 import { legal } from "./betting.ts"
 import { type Room, member, check, type Player, pot, available, funded } from "./model.ts"
@@ -39,7 +40,10 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
     pot: pot(currentHand) - currentHand.seats.reduce((sum, seat) => sum + seat.refund, 0),
     summary: currentHand.summary,
     legal:
-      viewer && !room.pause && currentHand.seats[currentHand.actor]?.id === viewer.id
+      viewer &&
+      currentHand.phase === "play" &&
+      !room.pause &&
+      currentHand.seats[currentHand.actor]?.id === viewer.id
         ? legal(room)
         : null,
     seats: currentHand.seats.map((seat) => ({
@@ -54,12 +58,14 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
       cards: seat.cards.map((card, i) => (seat.id === viewer?.id || seat.shown[i] ? card : -1)),
       descriptions:
         seat.id === viewer?.id
-          ? currentHand.boards.map((board) =>
-              describe(
-                seat.cards,
-                currentHand.rabbit ? board.slice(0, [0, 3, 4, 5][currentHand.street]) : board,
-              ),
-            )
+          ? currentHand.options.game === "Badugi"
+            ? [badugi(seat.cards).description]
+            : currentHand.boards.map((board) =>
+                describe(
+                  seat.cards,
+                  currentHand.rabbit ? board.slice(0, [0, 3, 4, 5][currentHand.street]) : board,
+                ),
+              )
           : [],
     })),
   }

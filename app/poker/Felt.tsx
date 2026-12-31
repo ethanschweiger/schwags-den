@@ -167,27 +167,46 @@ export function Felt({
                 {hand.phase === "done" ? "Total pot" : "Pot"} <b>{money(hand.pot)}</b>
                 {hand.rabbit && <span className="rabbitLabel">Rabbit hunt</span>}
               </div>
-              <div className={"boards b" + hand.boards.length}>
-                {hand.boards.map((board, j) => (
-                  <div key={j} className="board">
-                    {hand.boards.length > 1 && <small>{j + 1}</small>}
-                    {Array.from({ length: 5 }, (_, k) =>
-                      hand.rabbit && k >= [0, 3, 4, 5][hand.street] ? (
-                        <span
-                          className="rabbitCard"
-                          style={{ animationDelay: rabbitDelay(hand.street, k) + "ms" }}
-                          key={hand.num + "-" + k}
-                          title="Rabbit hunt · not in play"
-                        >
-                          <Card id={board[k]} />
-                        </span>
-                      ) : (
-                        <Card key={k} id={board[k] ?? -2} />
-                      ),
-                    )}
-                  </div>
-                ))}
-              </div>
+              {hand.opts.game === "Badugi" ? (
+                <div className="drawTrack" aria-label="Draw progress">
+                  {[1, 2, 3].map((step) => (
+                    <span
+                      key={step}
+                      className={
+                        step === hand.street && hand.phase === "draw"
+                          ? "active"
+                          : step <= hand.street
+                            ? "complete"
+                            : ""
+                      }
+                    >
+                      Draw {step}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className={"boards b" + hand.boards.length}>
+                  {hand.boards.map((board, j) => (
+                    <div key={j} className="board">
+                      {hand.boards.length > 1 && <small>{j + 1}</small>}
+                      {Array.from({ length: 5 }, (_, k) =>
+                        hand.rabbit && k >= [0, 3, 4, 5][hand.street] ? (
+                          <span
+                            className="rabbitCard"
+                            style={{ animationDelay: rabbitDelay(hand.street, k) + "ms" }}
+                            key={hand.num + "-" + k}
+                            title="Rabbit hunt · not in play"
+                          >
+                            <Card id={board[k]} />
+                          </span>
+                        ) : (
+                          <Card key={k} id={board[k] ?? -2} />
+                        ),
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               {hand.phase === "done" ? (
                 <div className="results">
                   {hand.seats
@@ -202,7 +221,11 @@ export function Felt({
               ) : (
                 <small>
                   {hand.bomb ? (hand.opts.double ? "Double-board bomb · " : "Bomb pot · ") : ""}
-                  {roundNames[hand.street]}
+                  {hand.opts.game !== "Badugi"
+                    ? roundNames[hand.street]
+                    : hand.phase === "draw"
+                      ? "Drawing · " + hand.street + " of 3"
+                      : ["Opening bets", "After draw 1", "After draw 2", "Final bets"][hand.street]}
                 </small>
               )}
             </>
@@ -283,7 +306,13 @@ export function Felt({
               </button>
               {hand?.actor === player.id && !table.pause ? (
                 <span className="turnflag" role="status">
-                  {player.id === table.me ? "Your turn" : "To act"}
+                  {hand.phase === "draw"
+                    ? player.id === table.me
+                      ? "Your draw"
+                      : "To draw"
+                    : player.id === table.me
+                      ? "Your turn"
+                      : "To act"}
                   {!!hand.until && <Countdown end={hand.until} offset={offset} />}
                 </span>
               ) : seat && hand?.phase !== "done" && seat.label ? (

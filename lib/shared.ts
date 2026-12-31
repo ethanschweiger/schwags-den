@@ -1,8 +1,10 @@
 export const felts = ["Navy", "Emerald", "Bordeaux", "Graphite", "Lagoon", "Amethyst"] as const
 export const decks = ["Four color", "Classic", "Midnight", "Ivory"] as const
-export const games = ["Hold’em", "PLO4", "PLO5", "PLO6"] as const
+export const boardGames = ["Hold’em", "PLO4", "PLO5", "PLO6"] as const
+export const games = [...boardGames, "Badugi"] as const
 export type Game = (typeof games)[number]
-export const count = (game: Game) => (game === "Hold’em" ? 2 : Number(game[3]))
+export const count = (game: Game) =>
+  game === "Hold’em" ? 2 : game === "Badugi" ? 4 : Number(game[3])
 export const defaultConfig = {
   game: games[0] as Game,
   sb: 50,
@@ -29,7 +31,8 @@ export const value = (amount: number) => String(amount / 100)
 export const cents = (input: string) =>
   /^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(input.trim()) ? Math.round(Number(input) * 100) : -1
 export const bombHand = (config: Config, completed: number) =>
-  config.bomb || (config.bombEvery > 0 && (completed + 1) % config.bombEvery === 0)
+  config.game !== "Badugi" &&
+  (config.bomb || (config.bombEvery > 0 && (completed + 1) % config.bombEvery === 0))
 export const capacity = (config: Config) => (config.game === games[0] ? 9 : 6)
 export const rank = (card: number) => "23456789TJQKA"[card % 13]
 export const suit = (card: number) => "♠♥♦♣"[Math.floor(card / 13)]

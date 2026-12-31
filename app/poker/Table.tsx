@@ -48,6 +48,7 @@ export function Table({
     hand = table.hand
   const live = hand && hand.phase !== "done",
     opts = live ? hand.opts : table.next
+  const drawing = hand?.phase === "draw" && hand.actor === table.me && !table.pause
   const onDeck = bombHand(table.next, table.completed)
   return (
     <main className="table" data-felt={table.felt} data-deck={table.deckStyle}>
@@ -102,7 +103,13 @@ export function Table({
       </header>
       <div className="strip row apart">
         <div className="row">
-          <b>{opts.game === games[0] ? "NL Hold’em" : opts.game}</b>
+          <b>
+            {opts.game === games[0]
+              ? "NL Hold’em"
+              : opts.game === "Badugi"
+                ? "PL Badugi"
+                : opts.game}
+          </b>
           <span>
             {money(opts.sb)} / {money(opts.bb)}
           </span>
@@ -128,23 +135,25 @@ export function Table({
                   Pause
                 </button>
               )}
-              <button
-                className={onDeck ? "on" : ""}
-                onClick={() =>
-                  send({
-                    type: "config",
-                    num: table.num,
-                    config: {
-                      ...table.next,
-                      bomb: !onDeck,
-                      bombEvery: onDeck && !table.next.bomb ? 0 : table.next.bombEvery,
-                    },
-                  })
-                }
-              >
-                <Bomb />
-                {onDeck ? "Bomb next · " + money(table.next.ante) : "Bomb next"}
-              </button>
+              {table.next.game !== "Badugi" && (
+                <button
+                  className={onDeck ? "on" : ""}
+                  onClick={() =>
+                    send({
+                      type: "config",
+                      num: table.num,
+                      config: {
+                        ...table.next,
+                        bomb: !onDeck,
+                        bombEvery: onDeck && !table.next.bomb ? 0 : table.next.bombEvery,
+                      },
+                    })
+                  }
+                >
+                  <Bomb />
+                  {onDeck ? "Bomb next · " + money(table.next.ante) : "Bomb next"}
+                </button>
+              )}
               {live && (
                 <button className="negative" onClick={() => open("void")}>
                   <CircleStop />
@@ -190,7 +199,7 @@ export function Table({
         {!!opts.forced && <small>Ante {money(opts.forced)}</small>}
         {!!opts.seven && opts.game === games[0] && <small>7–2 · {money(opts.seven)}</small>}
         {!!opts.stand && <small>Stand Up · {money(opts.stand)}</small>}
-        {table.next.rabbit && (
+        {opts.game !== "Badugi" && table.next.rabbit && (
           <small title="Unplayed cards are shown after a hand ends before the river">
             Rabbit hunt on
           </small>
@@ -246,7 +255,7 @@ export function Table({
         </div>
       ) : (
         <div className="console">
-          {hand && <Personal hand={hand} me={table.me} send={send} />}
+          {hand && <Personal hand={hand} me={table.me} send={send} drawing={drawing} busy={busy} />}
           {table.pause ? (
             <div className="row run">
               <strong>{table.pause}</strong>
@@ -260,20 +269,21 @@ export function Table({
                   </button>
                   {table.pause === "Turn expired" && hand && (
                     <button onClick={() => send({ type: "timeout", seq: hand.seq, num: hand.num })}>
-                      Check or fold
+                      {hand.phase === "draw" ? "Stand pat" : "Check or fold"}
                     </button>
                   )}
                 </>
               )}
             </div>
-          ) : hand?.phase === "run" ? (
+          ) : drawing ? null : hand?.phase === "run" ? (
             <Runouts hand={hand} host={host} send={send} />
           ) : hand?.legal ? (
             <Actions key={hand.num + "-" + hand.seq} table={table} send={send} busy={busy} />
           ) : live ? (
             <div className="wait">
               {hand.seats.some((seat) => seat.id === table.me)
-                ? table.players.find((player) => player.id === hand.actor)?.name + " to act"
+                ? table.players.find((player) => player.id === hand.actor)?.name +
+                  (hand.phase === "draw" ? " to draw" : " to act")
                 : "Waiting for the next hand"}
             </div>
           ) : host ? (

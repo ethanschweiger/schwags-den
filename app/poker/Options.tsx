@@ -1,4 +1,12 @@
-import { value, cents, type Config, capacity, games, type Game } from "../../lib/shared.ts"
+import {
+  value,
+  cents,
+  type Config,
+  capacity,
+  games,
+  boardGames,
+  type Game,
+} from "../../lib/shared.ts"
 import {
   Coins,
   UsersRound,
@@ -111,6 +119,12 @@ export function Options({
           ))}
         </div>
       </div>
+      {config.game === "Badugi" && (
+        <small>
+          Pot limit · Four private cards, three draws. Aces low. Board-only rules are skipped on
+          Badugi hands.
+        </small>
+      )}
       <div className="two">
         <NumberBox label="Small blind" decimal amount={config.sb} set={(sb) => set({ sb })} />
         <NumberBox label="Big blind" decimal amount={config.bb} set={(bb) => set({ bb })} />
@@ -186,68 +200,75 @@ export function Options({
               />
             </>
           )}
-          <Toggle on={config.bomb} change={(bomb) => set({ bomb })}>
-            <Bomb />
-            Bomb pot next hand
-          </Toggle>
-          <Toggle on={!!config.bombEvery} change={(enabled) => set({ bombEvery: enabled ? 5 : 0 })}>
-            <Repeat2 />
-            Recurring bomb pots
-          </Toggle>
-          {!!config.bombEvery && (
-            <NumberBox
-              label="Every N hands"
-              amount={config.bombEvery}
-              set={(bombEvery) => set({ bombEvery })}
-            />
-          )}
-          {(config.bomb || !!config.bombEvery) && (
+          {config.game !== "Badugi" && (
             <>
-              <NumberBox
-                label="Bomb ante per player"
-                decimal
-                amount={config.ante}
-                set={(ante) => set({ ante })}
-              />
-              <Toggle on={config.double} change={(double) => set({ double })}>
-                Double board
+              <Toggle on={config.bomb} change={(bomb) => set({ bomb })}>
+                <Bomb />
+                Bomb pot next hand
               </Toggle>
+              <Toggle
+                on={!!config.bombEvery}
+                change={(enabled) => set({ bombEvery: enabled ? 5 : 0 })}
+              >
+                <Repeat2 />
+                Recurring bomb pots
+              </Toggle>
+              {!!config.bombEvery && (
+                <NumberBox
+                  label="Every N hands"
+                  amount={config.bombEvery}
+                  set={(bombEvery) => set({ bombEvery })}
+                />
+              )}
+              {(config.bomb || !!config.bombEvery) && (
+                <>
+                  <NumberBox
+                    label="Bomb ante per player"
+                    decimal
+                    amount={config.ante}
+                    set={(ante) => set({ ante })}
+                  />
+                  <Toggle on={config.double} change={(double) => set({ double })}>
+                    Double board
+                  </Toggle>
+                </>
+              )}
+              <label>
+                Bomb pot game
+                <select
+                  value={config.bombGame}
+                  onChange={(event) => set({ bombGame: event.target.value as Game | "" })}
+                >
+                  <option value="">Current game</option>
+                  {boardGames.map((game) => (
+                    <option key={game}>{game}</option>
+                  ))}
+                </select>
+              </label>
+              <Toggle on={config.rabbit} change={(rabbit) => set({ rabbit })}>
+                Rabbit hunting
+              </Toggle>
+              {config.rabbit && (
+                <small>
+                  After an early fold, show the remaining board cards automatically and save them in
+                  hand history.
+                </small>
+              )}
+              <Toggle
+                on={!!config.seven}
+                change={(enabled) => set({ seven: enabled ? 2 * config.bb : 0 })}
+              >
+                7–2 offsuit · Hold’em
+              </Toggle>
+              {!!config.seven && (
+                <NumberBox
+                  label="Bounty from each player"
+                  amount={config.seven}
+                  decimal
+                  set={(seven) => set({ seven })}
+                />
+              )}
             </>
-          )}
-          <label>
-            Bomb pot game
-            <select
-              value={config.bombGame}
-              onChange={(event) => set({ bombGame: event.target.value as Game | "" })}
-            >
-              <option value="">Current game</option>
-              {games.map((game) => (
-                <option key={game}>{game}</option>
-              ))}
-            </select>
-          </label>
-          <Toggle on={config.rabbit} change={(rabbit) => set({ rabbit })}>
-            Rabbit hunting
-          </Toggle>
-          {config.rabbit && (
-            <small>
-              After an early fold, show the remaining board cards automatically and save them in
-              hand history.
-            </small>
-          )}
-          <Toggle
-            on={!!config.seven}
-            change={(enabled) => set({ seven: enabled ? 2 * config.bb : 0 })}
-          >
-            7–2 offsuit · Hold’em
-          </Toggle>
-          {!!config.seven && (
-            <NumberBox
-              label="Bounty from each player"
-              amount={config.seven}
-              decimal
-              set={(seven) => set({ seven })}
-            />
           )}
           <Toggle
             on={!!config.stand}

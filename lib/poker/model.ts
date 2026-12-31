@@ -19,7 +19,7 @@ export function config(options: Config): Config {
     options &&
       games.includes(options.game) &&
       Array.isArray(options.mix) &&
-      options.mix.length <= 4 &&
+      options.mix.length <= games.length &&
       options.mix.every((game) => games.includes(game)),
   )
   check(options.bb >= options.sb, "Big blind must be at least the small blind.")
@@ -40,7 +40,10 @@ export function config(options: Config): Config {
     ante: amount(options.ante),
     bombEvery: amount(options.bombEvery, 0, 100),
     orbit: !!options.orbit,
-    bombGame: options.bombGame && games.includes(options.bombGame) ? options.bombGame : "",
+    bombGame:
+      options.bombGame && options.bombGame !== "Badugi" && games.includes(options.bombGame)
+        ? options.bombGame
+        : "",
     rabbit: !!options.rabbit,
     seven: amount(options.seven ?? 0, 0),
     stand: amount(options.stand ?? 0, 0),
@@ -105,7 +108,8 @@ export type Hand = {
   high: number
   step: number
   actor: number
-  phase: "play" | "run" | "done"
+  phase: "play" | "draw" | "run" | "done"
+  discards?: { current: number[]; previous: number[] }
   until: number
   seq: number
   bomb: boolean

@@ -1,6 +1,7 @@
 import { randomIndex, shuffle } from "../cards.ts"
 import { bombHand, capacity, count, money, roundNames, games } from "../shared.ts"
 import { type Room, type Seat, get, check, type Hand, log, pot, amount, Invalid } from "./model.ts"
+import { exchange } from "./badugi.ts"
 import { settle, pots } from "./settlement.ts"
 
 function ready(room: Room) {
@@ -54,7 +55,8 @@ export function deal(room: Room) {
     options,
     deck,
     seats,
-    boards: bomb && options.double ? [[], []] : [[]],
+    boards: options.game === "Badugi" ? [] : bomb && options.double ? [[], []] : [[]],
+    ...(options.game === "Badugi" && { discards: { current: [], previous: [] } }),
     street: 0,
     high: 0,
     step: options.bb,
@@ -171,6 +173,13 @@ function advance(room: Room, after: number) {
     settle(room)
     return
   }
+  if (hand.options.game === "Badugi") {
+    street(hand)
+    hand.phase = "draw"
+    log(room, "Draw " + hand.street + " of 3")
+    nextDraw(room, 1)
+    return
+  }
   if (free.length <= 1) {
     hand.phase = "run"
     hand.runStart = hand.boards.map((board) => board.slice())
@@ -180,6 +189,41 @@ function advance(room: Room, after: number) {
   street(hand)
   log(room, roundNames[hand.street])
   advance(room, 0)
+}
+
+// Draw clockwise from the small blind through the button, including all-ins.
+// The cursor is one-based so a folded button also ends the round correctly.
+function nextDraw(room: Room, cursor: number) {
+  const hand = room.hand!
+  for (; cursor <= hand.seats.length; cursor++) {
+    const index = cursor % hand.seats.length
+    const seat = hand.seats[index]
+    if (seat.fold) continue
+    const player = get(room, seat)
+    if (player.gone) {
+      exchange(hand, seat, [])
+      log(room, player.name + " · " + seat.label)
+      continue
+    }
+    hand.actor = index
+    hand.until = room.next.timer ? Date.now() + room.next.timer * 1000 : 0
+    return
+  }
+  const piles = hand.discards!
+  piles.previous.push(...piles.current)
+  piles.current = []
+  hand.phase = "play"
+  log(room, "Betting after draw " + hand.street)
+  advance(room, 0)
+}
+
+export function draw(room: Room, choices: number[]) {
+  const hand = room.hand!
+  const seat = hand.seats[hand.actor]
+  exchange(hand, seat, choices)
+  log(room, get(room, seat).name + " · " + seat.label)
+  hand.seq++
+  nextDraw(room, (hand.actor || hand.seats.length) + 1)
 }
 
 export function legal(room: Room) {
