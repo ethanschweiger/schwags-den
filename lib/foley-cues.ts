@@ -1,5 +1,5 @@
 // Offset and duration in seconds in table-foley-v1.wav. See public/audio-credits.txt.
-export const cues:Record<string,readonly [number,number]> = {
+export const cues: Record<string, readonly [number, number]> = {
   check0: [0.0, 0.315667],
   check1: [0.340667, 0.247208],
   check2: [0.612875, 0.246667],
