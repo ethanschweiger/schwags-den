@@ -1,6 +1,6 @@
-import { badugi } from "./badugi.ts"
+import { drawValue } from "./draw.ts"
 import { best } from "../cards.ts"
-import { money } from "../shared.ts"
+import { money, drawGame } from "../shared.ts"
 import { type Hand, type Seat, check, type Room, log, get, finishPending, funded } from "./model.ts"
 import { sideGames } from "./side-games.ts"
 
@@ -69,7 +69,7 @@ export function rabbitHunt(room: Room) {
   const hand = room.hand
   if (
     !hand ||
-    hand.options.game === "Badugi" ||
+    drawGame(hand.options.game) ||
     !room.next.rabbit ||
     hand.phase !== "done" ||
     hand.street >= 3 ||
@@ -109,9 +109,9 @@ export function rabbitHunt(room: Room) {
 export function settle(room: Room) {
   const hand = room.hand!
   const live = hand.seats.filter((seat) => !seat.fold)
-  const drawGame = hand.options.game === "Badugi"
-  const scores = drawGame
-    ? [new Map(live.map((seat) => [seat, badugi(seat.cards).score]))]
+  const isDraw = drawGame(hand.options.game)
+  const scores = isDraw
+    ? [new Map(live.map((seat) => [seat, drawValue(hand.options.game, seat.cards).score]))]
     : hand.boards.map(
         (board) =>
           new Map(live.map((seat) => [seat, live.length > 1 ? best(seat.cards, board) : 0])),
@@ -148,10 +148,12 @@ export function settle(room: Room) {
     }
   }
   showdown(hand, parts, scores)
-  if (drawGame) {
+  if (isDraw) {
     for (const seat of live) {
       if (seat.shown.every(Boolean) && seat.prize)
-        hand.summary.push(get(room, seat).name + " · " + badugi(seat.cards).description)
+        hand.summary.push(
+          get(room, seat).name + " · " + drawValue(hand.options.game, seat.cards).description,
+        )
     }
   }
   for (const seat of hand.seats) {
@@ -188,7 +190,7 @@ export function settle(room: Room) {
       " · " +
       hand.options.game +
       " · " +
-      (drawGame ? hand.street + " draws" : hand.boards.map(face).join(" / ")) +
+      (isDraw ? hand.street + " draws" : hand.boards.map(face).join(" / ")) +
       "\n" +
       hand.seats
         .map(

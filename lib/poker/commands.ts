@@ -1,5 +1,5 @@
 import { rotationChanged } from "../schedule.ts"
-import { money, felts, decks } from "../shared.ts"
+import { drawGame, money, felts, decks } from "../shared.ts"
 import { deal, action, draw, legal, run } from "./betting.ts"
 import {
   type Room,
@@ -147,7 +147,7 @@ function command(room: Room, request: Command) {
     check(
       room.next.rabbit &&
         hand?.phase === "done" &&
-        hand.options.game !== "Badugi" &&
+        !drawGame(hand.options.game) &&
         hand.street < 3 &&
         request.num === hand.num,
       "Rabbit hunt requires a hand that ended before the river.",
@@ -172,7 +172,7 @@ function command(room: Room, request: Command) {
   if (request.type === "show" || request.type === "hide") {
     check(hand && seat && request.num === hand.num, "These cards aren’t in play.")
     // A delayed reveal must never expose a replacement in the same slot.
-    if (hand.options.game === "Badugi") check(request.seq === hand.seq, "The draw has changed.")
+    if (drawGame(hand.options.game)) check(request.seq === hand.seq, "The draw has changed.")
     amount(request.index, -1, seat.cards.length - 1)
     const visible = request.type === "show"
     check(visible || !seat.locked, "Required reveals stay visible.")

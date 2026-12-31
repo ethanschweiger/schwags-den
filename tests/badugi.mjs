@@ -1,11 +1,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { badugi } from "../lib/poker/badugi.ts"
-import { change, create, legal, tick, view, watch } from "../lib/engine.ts"
-import { defaultConfig, games } from "../lib/shared.ts"
+import { change, legal, tick, view, watch } from "../lib/engine.ts"
+import { games } from "../lib/shared.ts"
 
-const cards = (text) =>
-  text.split(" ").map((token) => "23456789TJQKA".indexOf(token[0]) + 13 * "shdc".indexOf(token[1]))
+import { cards, table, turn, bet, draw, checkRound } from "./draw-helpers.mjs"
 const score = (text) => badugi(cards(text)).score
 
 test("Badugi maximizes length before comparing ace-low ranks, with no suit tiebreak", () => {
@@ -20,36 +19,6 @@ test("Badugi maximizes length before comparing ace-low ranks, with no suit tiebr
   // Keeping the ace of spades would block both the two and the ace of hearts.
   assert.equal(badugi(cards("As 2s Ah 3d")).description, "3-card low · 3-2-A")
 })
-
-function table(count = 2, options = {}, stack = 10000) {
-  const room = create("TEST23", "host", "Host", { ...defaultConfig, game: "Badugi", ...options })
-  for (let index = 1; index < count; index++)
-    change(room, { type: "join", key: "guest" + index, name: "Guest" + index })
-  change(room, {
-    type: "stacks",
-    key: "host",
-    stacks: Object.fromEntries(room.players.map((player) => [player.id, stack])),
-  })
-  change(room, { type: "deal", num: 0, key: "host" })
-  return room
-}
-function turn(room, fields = {}) {
-  const { num, seq, actor, seats } = room.hand
-  const key = room.players.find((player) => player.id === seats[actor].id).key
-  return { num, seq, key, ...fields }
-}
-function bet(room, kind = legal(room).call ? "call" : "check", target) {
-  change(room, turn(room, { type: "act", kind, target }))
-}
-function draw(room, choices = []) {
-  change(room, turn(room, { type: "draw", choices }))
-}
-function checkRound(room) {
-  for (let steps = 0; room.hand.phase === "play"; steps++) {
-    assert.ok(steps < 7)
-    bet(room)
-  }
-}
 
 test("pot limits, button order, three draws, four betting rounds and a tied showdown", () => {
   const room = table()

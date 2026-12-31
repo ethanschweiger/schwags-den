@@ -11,7 +11,7 @@
     "start": "npm run dev",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/idle.mjs tests/poker.mjs tests/sound.mjs tests/spectator.mjs tests/socket.mjs tests/worker.mjs tests/blackjack.mjs tests/side-games.mjs tests/badugi.mjs tests/schedule.mjs",
+    "test": "node --test tests/idle.mjs tests/poker.mjs tests/sound.mjs tests/spectator.mjs tests/socket.mjs tests/worker.mjs tests/blackjack.mjs tests/side-games.mjs tests/badugi.mjs tests/schedule.mjs tests/triple-draw.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && node scripts/hosting.mjs check",
     "cloud:login": "wrangler login --scopes account:read user:read workers_scripts:write d1:write",
     "cloud:setup": "node scripts/hosting.mjs setup",

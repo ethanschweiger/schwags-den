@@ -274,3 +274,11 @@ dialog:has(.modal.settings) {
     min-height: 36px;
   }
 }
+
+.pickGames button {
+  white-space: normal;
+  line-height: 1.25;
+}
+.addGames button {
+  padding-inline: 9px;
+}

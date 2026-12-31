@@ -2,6 +2,7 @@ import {
   value,
   cents,
   type Config,
+  tripleDraw,
   drawGame,
   money,
   games,
@@ -225,7 +226,9 @@ function GamePicker({ config, update }: OptionsProps) {
             {config.game === games[0]
               ? "No limit · 2 cards · Up to 9 players"
               : drawGame(config.game)
-                ? "Pot limit · 3 draws · Up to 6 players"
+                ? config.game === tripleDraw
+                  ? "Pot limit · 5 cards · 3 draws · Aces high · Up to 6 players"
+                  : "Pot limit · 4 cards · 3 draws · Aces low · Up to 6 players"
                 : "Pot limit · Use 2 hole cards and 3 board cards · Up to 6 players"}
           </small>
         </>
@@ -259,7 +262,7 @@ function HandPreview({ config, table }: Pick<OptionsProps, "config" | "table">) 
         {hands.map((hand, index) => (
           <li key={index} className={hand.bomb ? "isBomb" : ""}>
             <span>#{(table?.num ?? 0) + offset + index + 1}</span>
-            <b>{hand.game}</b>
+            <b title={hand.game}>{hand.game === tripleDraw ? "2–7 TD" : hand.game}</b>
             <span>
               {hand.bomb ? (
                 <>

@@ -248,14 +248,14 @@ async function isolation() {
   )
 }
 
-async function badugi() {
+async function tripleDrawGame(game, size) {
   const key = fresh(),
     other = fresh()
   const table = await post("create", {
     key,
     owner,
     name: "Host",
-    config: { ...defaultConfig, game: "Badugi" },
+    config: { ...defaultConfig, game },
   })
   const host = await connect("table", key, table.code)
   const guest = await connect("table", other, table.code)
@@ -275,13 +275,15 @@ async function badugi() {
     const peer = peers.get(actor)
     const mine = await peer.call("sync")
     const own = mine.hand.seats.find((player) => player.id === actor)
+    assert.equal(own.cards.length, size)
     assert.ok(own.cards.every((card) => card >= 0))
     const spectator = await watcher.event("state", (update) => update.hand?.seq === seq)
+    assert.ok(spectator.hand.seats.every((player) => !("discarded" in player)))
     assert.ok(!("discards" in spectator.hand) && !("deck" in spectator.hand))
     assert.ok(spectator.hand.seats.every((player) => player.cards.every((card) => card === -1)))
     if (phase === "draw") {
       assert.equal(mine.hand.legal, null)
-      const choices = draws % 2 === 0 ? [0, 3] : []
+      const choices = draws % 2 === 0 ? [0, size - 1] : []
       state = await peer.call("draw", { num, seq, choices })
       const changed = state.hand.seats.find((player) => player.id === actor)
       assert.ok(
@@ -309,12 +311,13 @@ async function badugi() {
       .every((player) => player.shown.every(Boolean)),
   )
   await host.call("close")
-  console.log("PASS pot-limit Badugi WebSocket draws, stand pat, privacy and payouts")
+  console.log("PASS pot-limit " + game + " WebSocket draws, stand pat, privacy and payouts")
 }
 
 try {
   await poker()
-  await badugi()
+  await tripleDrawGame("Badugi", 4)
+  await tripleDrawGame("2–7 Triple Draw", 5)
   await blackjack()
   await isolation()
   console.log(

@@ -1,8 +1,8 @@
 import { randomIndex, shuffle } from "../cards.ts"
 import { planHand } from "../schedule.ts"
-import { capacity, count, money, roundNames, games } from "../shared.ts"
+import { drawGame, capacity, count, money, roundNames, games } from "../shared.ts"
 import { type Room, type Seat, get, check, type Hand, log, pot, amount, Invalid } from "./model.ts"
-import { exchange } from "./badugi.ts"
+import { exchange } from "./draw.ts"
 import { settle, pots } from "./settlement.ts"
 
 function ready(room: Room) {
@@ -61,8 +61,8 @@ export function deal(room: Room) {
     options,
     deck,
     seats,
-    boards: options.game === "Badugi" ? [] : bomb && options.double ? [[], []] : [[]],
-    ...(options.game === "Badugi" && { discards: { current: [], previous: [] } }),
+    boards: drawGame(options.game) ? [] : bomb && options.double ? [[], []] : [[]],
+    ...(drawGame(options.game) && { discards: { current: [], previous: [] } }),
     street: 0,
     high: 0,
     step: options.bb,
@@ -174,7 +174,7 @@ function advance(room: Room, after: number) {
     settle(room)
     return
   }
-  if (hand.options.game === "Badugi") {
+  if (drawGame(hand.options.game)) {
     street(hand)
     hand.phase = "draw"
     log(room, "Draw " + hand.street + " of 3")

@@ -1,4 +1,5 @@
-import { badugi } from "./badugi.ts"
+import { drawValue } from "./draw.ts"
+import { drawGame } from "../shared.ts"
 import { describe } from "../cards.ts"
 import { legal } from "./betting.ts"
 import { type Room, member, check, type Player, pot, available, funded } from "./model.ts"
@@ -58,8 +59,8 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
       cards: seat.cards.map((card, i) => (seat.id === viewer?.id || seat.shown[i] ? card : -1)),
       descriptions:
         seat.id === viewer?.id
-          ? currentHand.options.game === "Badugi"
-            ? [badugi(seat.cards).description]
+          ? drawGame(currentHand.options.game)
+            ? [drawValue(currentHand.options.game, seat.cards).description]
             : currentHand.boards.map((board) =>
                 describe(
                   seat.cards,

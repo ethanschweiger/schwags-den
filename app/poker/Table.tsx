@@ -110,8 +110,8 @@ export function Table({
           <b>
             {opts.game === games[0]
               ? "NL Hold’em"
-              : opts.game === "Badugi"
-                ? "PL Badugi"
+              : drawGame(opts.game)
+                ? "PL " + opts.game
                 : opts.game}
           </b>
           <span>

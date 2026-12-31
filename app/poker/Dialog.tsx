@@ -95,6 +95,13 @@ export function Help() {
         two, and two beats one. For equal lengths, compare from the highest card down. Lower wins,
         aces are low, and suits never break ties. A♠ 2♥ 3♦ 4♣ is the best hand.
       </p>
+      <strong>Pot-limit 2–7 Triple Draw</strong>
+      <p>
+        You get five private cards. Bet before the first draw and after each of three draws. Stand
+        pat or tap up to five cards to replace them. All-in players still draw. The lowest hand
+        wins. Aces are always high, and pairs, straights and flushes count against you. The best
+        hand is 7-5-4-3-2 in mixed suits. A-5-4-3-2 is ace high.
+      </p>
       <strong>Actions & privacy</strong>
       <p>
         Check to pass, call to match, or fold to give up the pot. Raises are the total for the

@@ -86,6 +86,7 @@ export type Player = ReturnType<typeof player>
 export type Seat = {
   id: string
   cards: number[]
+  discarded?: number[]
   shown: boolean[]
   locked?: boolean
   paid: number

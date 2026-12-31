@@ -1,5 +1,5 @@
 import { type State } from "../../lib/engine.ts"
-import { capacity, money, roundNames } from "../../lib/shared.ts"
+import { drawGame, capacity, money, roundNames } from "../../lib/shared.ts"
 import { rabbitDelay } from "../../lib/table-sound.ts"
 import { Card } from "../Personal.tsx"
 import { Avatar } from "./Identity.tsx"
@@ -167,7 +167,7 @@ export function Felt({
                 {hand.phase === "done" ? "Total pot" : "Pot"} <b>{money(hand.pot)}</b>
                 {hand.rabbit && <span className="rabbitLabel">Rabbit hunt</span>}
               </div>
-              {hand.opts.game === "Badugi" ? (
+              {drawGame(hand.opts.game) ? (
                 <div className="drawTrack" aria-label="Draw progress">
                   {[1, 2, 3].map((step) => (
                     <span
@@ -221,7 +221,7 @@ export function Felt({
               ) : (
                 <small>
                   {hand.bomb ? (hand.opts.double ? "Double-board bomb · " : "Bomb pot · ") : ""}
-                  {hand.opts.game !== "Badugi"
+                  {!drawGame(hand.opts.game)
                     ? roundNames[hand.street]
                     : hand.phase === "draw"
                       ? "Drawing · " + hand.street + " of 3"

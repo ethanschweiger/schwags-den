@@ -1,11 +1,12 @@
 export const felts = ["Navy", "Emerald", "Bordeaux", "Graphite", "Lagoon", "Amethyst"] as const
 export const decks = ["Four color", "Classic", "Midnight", "Ivory"] as const
 export const boardGames = ["Hold’em", "PLO4", "PLO5", "PLO6"] as const
-export const games = [...boardGames, "Badugi"] as const
+export const tripleDraw = "2–7 Triple Draw"
+export const games = [...boardGames, "Badugi", tripleDraw] as const
 export type Game = (typeof games)[number]
-export const drawGame = (game: Game) => game === "Badugi"
+export const drawGame = (game: Game) => game === "Badugi" || game === tripleDraw
 export const count = (game: Game) =>
-  game === "Hold’em" ? 2 : game === "Badugi" ? 4 : Number(game[3])
+  game === "Hold’em" ? 2 : game === "Badugi" ? 4 : game === tripleDraw ? 5 : Number(game[3])
 export const defaultConfig = {
   game: games[0] as Game,
   sb: 50,
