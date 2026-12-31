@@ -12,7 +12,7 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/idle.mjs tests/poker.mjs tests/sound.mjs tests/spectator.mjs tests/socket.mjs tests/worker.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && node scripts/hosting.mjs check",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && node scripts/hosting.mjs check",
     "cloud:login": "wrangler login --scopes account:read user:read workers_scripts:write d1:write",
     "cloud:setup": "node scripts/hosting.mjs setup",
     "cloud:stage": "npm run check && node scripts/hosting.mjs stage",
