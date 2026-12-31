@@ -12,11 +12,14 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/idle.mjs tests/poker.mjs tests/sound.mjs tests/spectator.mjs tests/socket.mjs tests/worker.mjs",
-    "check": "npm run typecheck && npm test && npm run build && node scripts/hosting.mjs check",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && node scripts/hosting.mjs check",
     "cloud:login": "wrangler login --scopes account:read user:read workers_scripts:write d1:write",
     "cloud:setup": "node scripts/hosting.mjs setup",
     "cloud:stage": "npm run check && node scripts/hosting.mjs stage",
-    "deploy": "npm run check && node scripts/hosting.mjs deploy"
+    "deploy": "npm run check && node scripts/hosting.mjs deploy",
+    "lint": "oxlint --deny-warnings app lib worker scripts tests vite.config.ts",
+    "format": "prettier --write app lib worker scripts tests vite.config.ts cloudflare-env.d.ts",
+    "format:check": "prettier --check app lib worker scripts tests vite.config.ts cloudflare-env.d.ts"
   },
   "dependencies": {
     "lucide-react": "1.31.0",
@@ -29,6 +32,8 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.2",
+    "oxlint": "1.100.0",
+    "prettier": "3.10.3",
     "typescript": "5.9.3",
     "vite": "8.0.13",
     "wrangler": "4.92.0"

@@ -17,6 +17,7 @@ export function config(c:Config):Config{
     ante:amount(c.ante),bombEvery:amount(c.bombEvery,0,100),orbit:!!c.orbit,bombGame:c.bombGame&&games.includes(c.bombGame)?c.bombGame:"",rabbit:!!c.rabbit,seven:amount(c.seven??0,0),stand:amount(c.stand??0,0),forced:amount(c.forced??0,0),straddle:!!c.straddle}
 }
 function player(key:string,name:string){
+  // oxlint-disable-next-line no-control-regex -- Player names must exclude ASCII controls.
   check(typeof name==="string"&&name.trim().length>0&&name.trim().length<=18&&!/[\x00-\x1f\x7f]/.test(name),"Enter a name up to 18 characters.")
   return {key,id:crypto.randomUUID() as string,name:name.trim(),stack:0,sit:false,gone:false,position:0,avatar:0,queued:null as number|null,kicking:false,
     hands:0,won:0,vol:0,normal:0,net:0}

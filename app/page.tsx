@@ -7,8 +7,8 @@ import {IDLE_MINUTES} from "../lib/idle"
 import {Card,Personal} from "./Personal"
 import {playHits,rabbitDelay,setVolume,silence,soundVolume,tableSounds,unlock,type Effect} from "../lib/table-sound"
 import {useEffect,useState,useRef,type ReactNode,type CSSProperties} from "react"
-import {Pencil,CircleHelp,Coins,UserRound,Plus,Copy,UsersRound,Check,LogIn,ChevronDown,SlidersHorizontal,Timer,Bomb,Repeat2,X,Play,Pause,LogOut,Crown,Eye,EyeOff,History,ChartNoAxesColumn,Trash2,ArrowRightLeft,Volume2,VolumeX,Settings2,Minus,MessageCircle,Send,Download,Hand,Club,Spade,Link2,DoorOpen,RotateCcw,Info,CircleStop} from "lucide-react"
-import {felts,decks,games,defaultConfig,money,cents,value,capacity,bombHand,roundNames,rank,suit,type Config,type Game} from "../lib/shared"
+import {Pencil,CircleHelp,Coins,UserRound,Plus,UsersRound,ChevronDown,SlidersHorizontal,Timer,Bomb,Repeat2,X,Play,Pause,LogOut,Crown,Eye,History,ChartNoAxesColumn,Volume2,VolumeX,Settings2,Minus,MessageCircle,Send,Download,Hand,Spade,Link2,CircleStop} from "lucide-react"
+import {felts,decks,games,defaultConfig,money,cents,value,capacity,bombHand,roundNames,type Config,type Game} from "../lib/shared"
 import type {State,Command} from "../lib/engine"
 type Player=State["players"][number]
 type H=NonNullable<State["hand"]>

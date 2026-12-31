@@ -18,7 +18,7 @@ export const unit=15**5
 export function score(hand:number[]){
   const r=hand.map(c=>c%13+2).sort((a,b)=>b-a)
   const flush=hand.every(c=>Math.floor(c/13)===Math.floor(hand[0]/13))
-  const freq=new Array(15).fill(0)
+  const freq=Array(15).fill(0)
   for(const v of r)freq[v]++
   const distinct=r.filter((v,i)=>i===0||r[i-1]!==v)
   const high=distinct.length===5 ? (r[0]-r[4]===4 ? r[0] : r[0]===14&&r[1]===5 ? 5 : 0) : 0
