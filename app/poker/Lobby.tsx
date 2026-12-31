@@ -15,10 +15,10 @@ export function Lobby({
   allowed: boolean
   send: SendFn
   busy: boolean
-  open: (p: Panel) => void
+  open: (panel: Panel) => void
   invite: string
 }) {
-  const [c, update] = useState<Config>(defaultConfig),
+  const [config, update] = useState<Config>(defaultConfig),
     join = !!invite,
     code = invite,
     [name, setName] = useState("")
@@ -56,13 +56,13 @@ export function Lobby({
         </div>
         <form
           className="setup"
-          onSubmit={async (e) => {
-            e.preventDefault()
+          onSubmit={async (event) => {
+            event.preventDefault()
             if (!name.trim()) return
             await send(
               join
                 ? { type: "watch", name: name.trim(), code }
-                : { type: "create", config: c, name: name.trim() },
+                : { type: "create", config: config, name: name.trim() },
             )
           }}
         >
@@ -87,11 +87,11 @@ export function Lobby({
                     value={name}
                     required
                     maxLength={18}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(event) => setName(event.target.value)}
                   />
                 </div>
               </label>
-              {!join && <Options c={c} update={update} />}
+              {!join && <Options config={config} update={update} />}
               <button className="primary big" disabled={busy || !name.trim()}>
                 {join ? (
                   <>

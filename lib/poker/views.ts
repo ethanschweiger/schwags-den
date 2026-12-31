@@ -3,87 +3,101 @@ import { legal } from "./betting.ts"
 import { type Room, member, check, type Player, pot, available, funded } from "./model.ts"
 import { pots } from "./settlement.ts"
 
-export function view(r: Room, key: string, rev: number) {
-  return tableView(r, member(r, key), rev)
+export function view(room: Room, key: string, rev: number) {
+  return tableView(room, member(room, key), rev)
 }
 
-export function watch(r: Room, rev: number, knownRev?: number) {
-  check(!r.closed, "This table has closed.")
+export function watch(room: Room, rev: number, knownRev?: number) {
+  check(!room.closed, "This table has closed.")
   if (knownRev === rev) return { same: true, now: Date.now() }
-  return tableView(r, null, rev)
+  return tableView(room, null, rev)
 }
 
-function tableView(r: Room, p: Player | null, rev: number) {
-  const h = r.hand
-  const hand = h && {
-    portions: pots(h)
-      .filter((t) => !t.refund)
-      .map((t) => ({ amount: t.total, ids: t.eligible.map((s) => s.id) })),
-    choices: h.choices,
-    order: h.order,
-    runStart: h.runStart,
-    rabbit: h.rabbit,
-    sound: h.sound,
-    num: h.num,
-    opts: h.options,
-    phase: h.phase,
-    runs: h.runs,
-    bomb: h.bomb,
-    boards: h.boards,
-    street: h.street,
-    actor: h.seats[h.actor]?.id ?? "",
-    until: h.until,
-    seq: h.seq,
-    pot: pot(h) - h.seats.reduce((a, s) => a + s.refund, 0),
-    summary: h.summary,
-    legal: p && !r.pause && h.seats[h.actor]?.id === p.id ? legal(r) : null,
-    seats: h.seats.map((s) => ({
-      id: s.id,
-      bet: s.bet,
-      paid: s.paid,
-      fold: s.fold,
-      label: s.label,
-      prize: s.prize,
-      shown: s.shown,
-      locked: !!s.locked,
-      cards: s.cards.map((c, i) => (s.id === p?.id || s.shown[i] ? c : -1)),
+function tableView(room: Room, viewer: Player | null, rev: number) {
+  // A host can manage stacks but has no special access to hole cards.
+  // Build an allowlist here so new stored fields stay private by default.
+  const currentHand = room.hand
+  const hand = currentHand && {
+    portions: pots(currentHand)
+      .filter((portion) => !portion.refund)
+      .map((portion) => ({ amount: portion.total, ids: portion.eligible.map((seat) => seat.id) })),
+    choices: currentHand.choices,
+    order: currentHand.order,
+    runStart: currentHand.runStart,
+    rabbit: currentHand.rabbit,
+    sound: currentHand.sound,
+    num: currentHand.num,
+    opts: currentHand.options,
+    phase: currentHand.phase,
+    runs: currentHand.runs,
+    bomb: currentHand.bomb,
+    boards: currentHand.boards,
+    street: currentHand.street,
+    actor: currentHand.seats[currentHand.actor]?.id ?? "",
+    until: currentHand.until,
+    seq: currentHand.seq,
+    pot: pot(currentHand) - currentHand.seats.reduce((sum, seat) => sum + seat.refund, 0),
+    summary: currentHand.summary,
+    legal:
+      viewer && !room.pause && currentHand.seats[currentHand.actor]?.id === viewer.id
+        ? legal(room)
+        : null,
+    seats: currentHand.seats.map((seat) => ({
+      id: seat.id,
+      bet: seat.bet,
+      paid: seat.paid,
+      fold: seat.fold,
+      label: seat.label,
+      prize: seat.prize,
+      shown: seat.shown,
+      locked: !!seat.locked,
+      cards: seat.cards.map((card, i) => (seat.id === viewer?.id || seat.shown[i] ? card : -1)),
       descriptions:
-        s.id === p?.id
-          ? h.boards.map((board) =>
-              describe(s.cards, h.rabbit ? board.slice(0, [0, 3, 4, 5][h.street]) : board),
+        seat.id === viewer?.id
+          ? currentHand.boards.map((board) =>
+              describe(
+                seat.cards,
+                currentHand.rabbit ? board.slice(0, [0, 3, 4, 5][currentHand.street]) : board,
+              ),
             )
           : [],
     })),
   }
-  const host = p === r.players[0]
+  const host = viewer === room.players[0]
   return {
     rev,
-    felt: r.felt ?? 0,
-    deckStyle: r.deckStyle ?? 0,
-    auto: r.auto,
-    pause: r.pause,
-    standing: r.standing,
-    chat: p ? r.chat : [],
-    history: p ? r.history : [],
-    ledger: p ? r.ledger : [],
-    log: p ? r.log : [],
-    code: r.code,
-    next: r.next,
-    button: r.button,
+    felt: room.felt ?? 0,
+    deckStyle: room.deckStyle ?? 0,
+    auto: room.auto,
+    pause: room.pause,
+    standing: room.standing,
+    chat: viewer ? room.chat : [],
+    history: viewer ? room.history : [],
+    ledger: viewer ? room.ledger : [],
+    log: viewer ? room.log : [],
+    code: room.code,
+    next: room.next,
+    button: room.button,
     hand,
-    num: r.num,
-    completed: r.completed,
-    host: r.players[0].id,
-    me: p?.id ?? "",
-    spectator: p === null,
-    openPositions: available(r),
+    num: room.num,
+    completed: room.completed,
+    host: room.players[0].id,
+    me: viewer?.id ?? "",
+    spectator: viewer === null,
+    openPositions: available(room),
     now: Date.now(),
-    funded: funded(r).length,
-    netLedger: p ? r.players.map(({ id, name, net, gone }) => ({ id, name, net, gone })) : [],
-    players: r.players
-      .filter((q) => host || !q.gone || h?.seats.some((s) => s.id === q.id))
-      .map((q) => {
-        const { id, name, stack, sit, gone, position, avatar, hands, won, net, vol, normal } = q
+    funded: funded(room).length,
+    netLedger: viewer
+      ? room.players.map(({ id, name, net, gone }) => ({ id, name, net, gone }))
+      : [],
+    players: room.players
+      .filter(
+        (player) =>
+          host || !player.gone || currentHand?.seats.some((seat) => seat.id === player.id),
+      )
+      .map((player) => {
+        const { id, name, stack, sit, gone, position, avatar, hands, won, net, vol, normal } =
+          player
         return {
           id,
           name,
@@ -92,9 +106,9 @@ function tableView(r: Room, p: Player | null, rev: number) {
           gone,
           position,
           avatar,
-          queued: p ? q.queued : null,
-          kicking: p ? q.kicking : false,
-          stats: host || p === q ? { hands, won, net, vol, normal } : null,
+          queued: viewer ? player.queued : null,
+          kicking: viewer ? player.kicking : false,
+          stats: host || viewer === player ? { hands, won, net, vol, normal } : null,
         }
       }),
   }

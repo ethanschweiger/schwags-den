@@ -3,39 +3,39 @@ import { bombHand, capacity, count, money, roundNames, games } from "../shared.t
 import { type Room, type Seat, get, check, type Hand, log, pot, amount, Invalid } from "./model.ts"
 import { settle, pots } from "./settlement.ts"
 
-function ready(r: Room) {
-  const sorted = r.players.slice().sort((a, b) => a.position - b.position)
-  const pos = sorted.findIndex((p) => p.id === r.button)
+function ready(room: Room) {
+  const sorted = room.players.slice().sort((left, right) => left.position - right.position)
+  const pos = sorted.findIndex((player) => player.id === room.button)
   const ring = [...sorted.slice(pos + 1), ...sorted.slice(0, pos + 1)]
-  return ring.filter((p) => !p.gone && p.stack > 0 && !p.sit)
+  return ring.filter((player) => !player.gone && player.stack > 0 && !player.sit)
 }
 
-function transfer(r: Room, s: Seat, target: number) {
-  const p = get(r, s)
-  const n = Math.min(p.stack, target - s.bet)
-  check(n >= 0)
-  p.stack -= n
-  s.paid += n
-  s.bet += n
+function transfer(room: Room, seat: Seat, target: number) {
+  const player = get(room, seat)
+  const contribution = Math.min(player.stack, target - seat.bet)
+  check(contribution >= 0)
+  player.stack -= contribution
+  seat.paid += contribution
+  seat.bet += contribution
 }
 
-export function deal(r: Room) {
-  check(!r.hand || r.hand.phase === "done", "A hand is already in progress.")
-  let players = ready(r)
+export function deal(room: Room) {
+  check(!room.hand || room.hand.phase === "done", "A hand is already in progress.")
+  let players = ready(room)
   check(players.length >= 2, "Set stacks for at least two active players.")
-  if (!r.button) {
+  if (!room.button) {
     const start = randomIndex(players.length)
     players = [...players.slice(start), ...players.slice(0, start)]
   }
-  const options = { ...r.next }
-  const bomb = bombHand(options, r.completed)
+  const options = { ...room.next }
+  const bomb = bombHand(options, room.completed)
   if (bomb && options.bombGame) options.game = options.bombGame
-  r.auto = 0
+  room.auto = 0
   players = players.slice(0, capacity(options))
-  if (!r.progress) r.orbitSize = ready(r).length
+  if (!room.progress) room.orbitSize = ready(room).length
   const deck = shuffle()
-  const seats: Seat[] = players.map((p) => ({
-    id: p.id,
+  const seats: Seat[] = players.map((player) => ({
+    id: player.id,
     cards: [],
     shown: Array(count(options.game)).fill(false),
     paid: 0,
@@ -49,8 +49,8 @@ export function deal(r: Room) {
   }))
   for (let k = 0; k < count(options.game); k++)
     for (let i = 1; i <= seats.length; i++) seats[i % seats.length].cards.push(deck.pop()!)
-  const h: Hand = {
-    num: ++r.num,
+  const hand: Hand = {
+    num: ++room.num,
     options,
     deck,
     seats,
@@ -70,22 +70,25 @@ export function deal(r: Room) {
     runStart: [],
     rabbit: false,
     order: [],
-    lastButton: r.button,
-    rotationBefore: r.progress,
-    before: players.reduce((n, p) => n + p.stack, 0),
+    lastButton: room.button,
+    rotationBefore: room.progress,
+    before: players.reduce((sum, player) => sum + player.stack, 0),
   }
-  r.hand = h
-  r.button = seats[0].id
-  if (r.next.mix.length && ++r.progress >= r.next.every * (r.next.orbit ? r.orbitSize : 1)) {
-    const m = r.next.mix
-    r.next.game = m[(m.indexOf(r.next.game) + 1) % m.length]
-    r.progress = 0
+  room.hand = hand
+  room.button = seats[0].id
+  if (
+    room.next.mix.length &&
+    ++room.progress >= room.next.every * (room.next.orbit ? room.orbitSize : 1)
+  ) {
+    const rotation = room.next.mix
+    room.next.game = rotation[(rotation.indexOf(room.next.game) + 1) % rotation.length]
+    room.progress = 0
   }
-  r.next.bomb = false
+  room.next.bomb = false
   log(
-    r,
+    room,
     "Hand #" +
-      h.num +
+      hand.num +
       " · " +
       options.game +
       (bomb
@@ -96,160 +99,166 @@ export function deal(r: Room) {
   )
   let after = 0
   if (bomb) {
-    for (const s of seats) {
-      transfer(r, s, options.ante)
-      s.bet = 0
+    for (const seat of seats) {
+      transfer(room, seat, options.ante)
+      seat.bet = 0
     }
-    log(r, "Bomb ante · " + money(options.ante))
-    street(h)
+    log(room, "Bomb ante · " + money(options.ante))
+    street(hand)
   } else {
     if (options.forced)
-      for (const s of seats) {
-        transfer(r, s, options.forced)
-        s.bet = 0
+      for (const seat of seats) {
+        transfer(room, seat, options.forced)
+        seat.bet = 0
       }
-    const sb = seats.length === 2 ? 0 : 1
-    after = sb + 1
-    transfer(r, seats[sb], options.sb)
-    seats[sb].label = "SB"
-    transfer(r, seats[after], options.bb)
+    const smallBlindIndex = seats.length === 2 ? 0 : 1
+    after = smallBlindIndex + 1
+    transfer(room, seats[smallBlindIndex], options.sb)
+    seats[smallBlindIndex].label = "SB"
+    transfer(room, seats[after], options.bb)
     seats[after].label = "BB"
-    h.high = options.bb
+    hand.high = options.bb
     if (
       options.straddle &&
       seats.length > 2 &&
-      get(r, seats[3 % seats.length]).stack >= options.bb * 2
+      get(room, seats[3 % seats.length]).stack >= options.bb * 2
     ) {
       after = 3 % seats.length
-      transfer(r, seats[after], options.bb * 2)
+      transfer(room, seats[after], options.bb * 2)
       seats[after].label = "Straddle"
-      h.high = h.step = 2 * options.bb
+      hand.high = hand.step = 2 * options.bb
     }
   }
-  advance(r, after)
+  advance(room, after)
 }
 
-function street(h: Hand) {
-  h.street++
-  h.aggressor = ""
-  for (const b of h.boards) b.push(...h.deck.splice(0, h.street === 1 ? 3 : 1))
-  for (const s of h.seats) {
-    s.last = -1
-    s.bet = 0
-    if (!s.fold) s.label = ""
+function street(hand: Hand) {
+  hand.street++
+  hand.aggressor = ""
+  for (const board of hand.boards) board.push(...hand.deck.splice(0, hand.street === 1 ? 3 : 1))
+  for (const seat of hand.seats) {
+    seat.last = -1
+    seat.bet = 0
+    if (!seat.fold) seat.label = ""
   }
-  h.high = 0
-  h.step = h.options.bb
+  hand.high = 0
+  hand.step = hand.options.bb
 }
 
-function advance(r: Room, after: number) {
-  const h = r.hand!
-  h.actor = -1
-  h.until = 0
-  h.seq++
-  const active = h.seats.filter((s) => !s.fold)
+function advance(room: Room, after: number) {
+  const hand = room.hand!
+  hand.actor = -1
+  hand.until = 0
+  hand.seq++
+  const active = hand.seats.filter((seat) => !seat.fold)
   if (active.length === 1) {
-    settle(r)
+    settle(room)
     return
   }
-  const free = active.filter((s) => get(r, s).stack > 0)
-  if (free.length <= 1) h.high = Math.max(...active.map((s) => s.bet))
-  for (let k = 1; k <= h.seats.length; k++) {
-    const i = (after + k) % h.seats.length
-    const s = h.seats[i]
-    if (!free.includes(s) || (s.bet >= h.high && (s.last >= 0 || free.length === 1))) continue
-    h.actor = i
-    h.until = r.next.timer ? Date.now() + r.next.timer * 1000 : 0
-    if (get(r, s).gone) action(r, s.bet < h.high ? "fold" : "check", 0)
+  const free = active.filter((seat) => get(room, seat).stack > 0)
+  if (free.length <= 1) hand.high = Math.max(...active.map((seat) => seat.bet))
+  for (let k = 1; k <= hand.seats.length; k++) {
+    const i = (after + k) % hand.seats.length
+    const seat = hand.seats[i]
+    if (!free.includes(seat) || (seat.bet >= hand.high && (seat.last >= 0 || free.length === 1)))
+      continue
+    hand.actor = i
+    hand.until = room.next.timer ? Date.now() + room.next.timer * 1000 : 0
+    if (get(room, seat).gone) action(room, seat.bet < hand.high ? "fold" : "check", 0)
     return
   }
-  if (h.street === 3) {
-    settle(r)
+  if (hand.street === 3) {
+    settle(room)
     return
   }
   if (free.length <= 1) {
-    h.phase = "run"
-    h.runStart = h.boards.map((b) => b.slice())
-    log(r, "All-in · waiting for the host to choose the runout.")
+    hand.phase = "run"
+    hand.runStart = hand.boards.map((board) => board.slice())
+    log(room, "All-in · waiting for the host to choose the runout.")
     return
   }
-  street(h)
-  log(r, roundNames[h.street])
-  advance(r, 0)
+  street(hand)
+  log(room, roundNames[hand.street])
+  advance(room, 0)
 }
 
-export function legal(r: Room) {
-  const h = r.hand!,
-    s = h.seats[h.actor],
-    p = get(r, s)
-  const due = Math.max(0, h.high - s.bet)
-  const maxStack = p.stack + s.bet
-  const potTo = h.high + pot(h) + due
-  const max = h.options.game === games[0] ? maxStack : Math.min(maxStack, potTo)
+export function legal(room: Room) {
+  const hand = room.hand!,
+    seat = hand.seats[hand.actor],
+    player = get(room, seat)
+  const due = Math.max(0, hand.high - seat.bet)
+  const maxStack = player.stack + seat.bet
+  const potTo = hand.high + pot(hand) + due
+  const max = hand.options.game === games[0] ? maxStack : Math.min(maxStack, potTo)
   // A small bomb pot can be below the big blind. A full pot opener sets this street’s raise increment.
-  const step = !h.high && h.options.game !== games[0] ? Math.min(h.step, potTo) : h.step
-  const min = Math.min(maxStack, h.high + step)
-  const reopen = s.last < 0 || h.high - s.last >= h.step
+  const step = !hand.high && hand.options.game !== games[0] ? Math.min(hand.step, potTo) : hand.step
+  const min = Math.min(maxStack, hand.high + step)
+  const reopen = seat.last < 0 || hand.high - seat.last >= hand.step
   const raise =
     reopen &&
     max >= min &&
-    max > h.high &&
-    h.seats.some((o) => !o.fold && o !== s && get(r, o).stack > 0)
+    max > hand.high &&
+    hand.seats.some(
+      (opponent) => !opponent.fold && opponent !== seat && get(room, opponent).stack > 0,
+    )
   return {
-    call: Math.min(p.stack, due),
+    call: Math.min(player.stack, due),
     raise,
     step,
     min,
     max,
-    high: h.high,
+    high: hand.high,
     potTo,
     allIn: maxStack,
   }
 }
 
-export function action(r: Room, kind: string, target: number) {
-  const h = r.hand!,
-    s = h.seats[h.actor],
-    p = get(r, s)
-  const a = legal(r)
+export function action(room: Room, kind: string, target: number) {
+  const hand = room.hand!,
+    seat = hand.seats[hand.actor],
+    player = get(room, seat)
+  const limits = legal(room)
   if (kind === "fold") {
-    s.fold = true
-    s.label = "Fold"
-  } else if (kind === "check" && a.call === 0) s.label = "Check"
-  else if (kind === "call" && a.call > 0) {
-    transfer(r, s, h.high)
-    if (!h.street) s.voluntary = true
-    s.label = "Call " + money(a.call)
-  } else if (kind === "raise" && a.raise) {
-    amount(target, a.min, a.max)
-    transfer(r, s, target)
-    if (!h.street) s.voluntary = true
-    s.label = (h.high ? "Raise to " : "Bet ") + money(target)
-    h.aggressor = s.id
-    h.step = Math.max(a.step, target - h.high)
-    h.high = target
+    seat.fold = true
+    seat.label = "Fold"
+  } else if (kind === "check" && limits.call === 0) seat.label = "Check"
+  else if (kind === "call" && limits.call > 0) {
+    transfer(room, seat, hand.high)
+    if (!hand.street) seat.voluntary = true
+    seat.label = "Call " + money(limits.call)
+  } else if (kind === "raise" && limits.raise) {
+    amount(target, limits.min, limits.max)
+    transfer(room, seat, target)
+    if (!hand.street) seat.voluntary = true
+    seat.label = (hand.high ? "Raise to " : "Bet ") + money(target)
+    hand.aggressor = seat.id
+    hand.step = Math.max(limits.step, target - hand.high)
+    hand.high = target
   } else throw new Invalid("That action is unavailable.")
-  if (p.stack === 0) s.label = "All-in " + money(s.bet)
-  h.sound = p.stack === 0 ? "allin" : kind === "raise" && s.label.startsWith("Bet") ? "bet" : kind
-  s.last = h.high
-  log(r, p.name + " · " + s.label)
-  advance(r, h.actor)
+  if (player.stack === 0) seat.label = "All-in " + money(seat.bet)
+  hand.sound =
+    player.stack === 0 ? "allin" : kind === "raise" && seat.label.startsWith("Bet") ? "bet" : kind
+  seat.last = hand.high
+  log(room, player.name + " · " + seat.label)
+  advance(room, hand.actor)
 }
 
-export function run(r: Room, times: number, choices?: number[]) {
-  const h = r.hand!
-  check(h.phase === "run")
-  const list = pots(h).filter((p) => !p.refund)
-  const selected = list.map((p, i) => (p.eligible.length === 1 ? 1 : (choices?.[i] ?? times)))
+export function run(room: Room, times: number, choices?: number[]) {
+  const hand = room.hand!
+  check(hand.phase === "run")
+  const list = pots(hand).filter((portion) => !portion.refund)
+  const selected = list.map((portion, i) =>
+    portion.eligible.length === 1 ? 1 : (choices?.[i] ?? times),
+  )
   check(
-    selected.every((x) => x === 1 || x === 2),
+    selected.every((timesToRun) => timesToRun === 1 || timesToRun === 2),
     "Choose how often to run each pot.",
   )
-  h.choices = selected
-  h.runs = Math.max(...selected)
-  if (h.runs === 2) h.boards.push(...h.boards.map((b) => b.slice()))
-  while (h.street < 3) street(h)
-  check(h.boards.every((b) => b.length === 5))
-  log(r, "Runouts · " + selected.join(" / "))
-  settle(r)
+  hand.choices = selected
+  hand.runs = Math.max(...selected)
+  if (hand.runs === 2) hand.boards.push(...hand.boards.map((board) => board.slice()))
+  while (hand.street < 3) street(hand)
+  check(hand.boards.every((board) => board.length === 5))
+  log(room, "Runouts · " + selected.join(" / "))
+  settle(room)
 }

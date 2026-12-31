@@ -2,7 +2,7 @@ export const felts = ["Navy", "Emerald", "Bordeaux", "Graphite", "Lagoon", "Amet
 export const decks = ["Four color", "Classic", "Midnight", "Ivory"] as const
 export const games = ["Hold’em", "PLO4", "PLO5", "PLO6"] as const
 export type Game = (typeof games)[number]
-export const count = (g: Game) => (g === "Hold’em" ? 2 : Number(g[3]))
+export const count = (game: Game) => (game === "Hold’em" ? 2 : Number(game[3]))
 export const defaultConfig = {
   game: games[0] as Game,
   sb: 50,
@@ -23,13 +23,14 @@ export const defaultConfig = {
   straddle: false,
 }
 export type Config = typeof defaultConfig
-export const money = (n: number) => (n / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })
-export const value = (n: number) => String(n / 100)
-export const cents = (s: string) =>
-  /^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(s.trim()) ? Math.round(Number(s) * 100) : -1
-export const bombHand = (c: Config, n: number) =>
-  c.bomb || (c.bombEvery > 0 && (n + 1) % c.bombEvery === 0)
-export const capacity = (c: Config) => (c.game === games[0] ? 9 : 6)
-export const rank = (c: number) => "23456789TJQKA"[c % 13]
-export const suit = (c: number) => "♠♥♦♣"[Math.floor(c / 13)]
+export const money = (amount: number) =>
+  (amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })
+export const value = (amount: number) => String(amount / 100)
+export const cents = (input: string) =>
+  /^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(input.trim()) ? Math.round(Number(input) * 100) : -1
+export const bombHand = (config: Config, completed: number) =>
+  config.bomb || (config.bombEvery > 0 && (completed + 1) % config.bombEvery === 0)
+export const capacity = (config: Config) => (config.game === games[0] ? 9 : 6)
+export const rank = (card: number) => "23456789TJQKA"[card % 13]
+export const suit = (card: number) => "♠♥♦♣"[Math.floor(card / 13)]
 export const roundNames = ["Preflop", "Flop", "Turn", "River"]

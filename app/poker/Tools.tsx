@@ -18,11 +18,11 @@ const previews: [string, Effect][] = [
   ["Win pot", "win"],
 ]
 
-export function Tools({ s, open }: { s: State; open: (p: Panel) => void }) {
-  const { mute, quiet, volume, volumeTo, options, show } = useTableAudio(s)
+export function Tools({ table, open }: { table: State; open: (panel: Panel) => void }) {
+  const { mute, quiet, volume, volumeTo, options, show } = useTableAudio(table)
   return (
     <>
-      {!s.spectator && (
+      {!table.spectator && (
         <button onClick={() => open("chat")}>
           <MessageCircle />
           Chat
@@ -63,8 +63,8 @@ export function Tools({ s, open }: { s: State; open: (p: Panel) => void }) {
               max={100}
               value={volume}
               aria-label="Table volume"
-              onChange={(e) => {
-                const level = Number(e.target.value)
+              onChange={(event) => {
+                const level = Number(event.target.value)
                 if (mute && level) quiet(false)
                 if (!level) quiet(true)
                 volumeTo(level)
@@ -104,9 +104,9 @@ export function Tools({ s, open }: { s: State; open: (p: Panel) => void }) {
           <small>Tap a sound to preview it and turn audio on.</small>
         </Modal>
       )}
-      {!s.spectator && (
+      {!table.spectator && (
         <button className="icon" title="Change avatar" onClick={() => open("profile")}>
-          <Avatar p={s.players.find((p) => p.id === s.me)!} />
+          <Avatar player={table.players.find((player) => player.id === table.me)!} />
         </button>
       )}
     </>

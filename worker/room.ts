@@ -33,8 +33,8 @@ export class CardRoom implements DurableObject {
 
   // D1 calls yield to the event loop. Serialize moves and alarms so broadcasts
   // cannot pass a previous move in flight. A failed request cannot jam the queue.
-  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(fn)
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(task)
     this.tail = result.then(
       () => {},
       () => {},
@@ -128,11 +128,11 @@ export class CardRoom implements DurableObject {
         if (!sub) continue
         if (update.game === "blackjack") {
           if (sub.role !== "blackjack") continue
-          const t = update.table
+          const table = update.table
           this.send(other, {
             event: "state",
             body: {
-              ...bjView(t, sub.key, t.version ?? 0),
+              ...bjView(table, sub.key, table.version ?? 0),
               now: Date.now(),
               ...(update.cleared ? { cleared: true } : { idleUntil: deadline(update.touched) }),
             },
@@ -151,7 +151,8 @@ export class CardRoom implements DurableObject {
         if (
           update.game === "poker" &&
           !closed &&
-          (sub.role === "viewer" || update.room.players.some((p) => p.key === sub.key && !p.gone))
+          (sub.role === "viewer" ||
+            update.room.players.some((player) => player.key === sub.key && !player.gone))
         ) {
           // Never share the actor's reply. Rebuild hidden cards, controls and history per seat.
           const state =
@@ -254,19 +255,24 @@ export function nextDeadline(update: Update, now = Date.now()): number | null {
   if (update.game === "expired") return null
   let next = deadline(update.touched)
   if (update.game === "poker") {
-    const r = update.room
-    if (r.closed) return null
-    if (r.hand && !r.pause) {
-      next = Math.min(next, r.hostSeen + 16001, r.auto || Infinity, r.hand.until || Infinity)
+    const room = update.room
+    if (room.closed) return null
+    if (room.hand && !room.pause) {
+      next = Math.min(
+        next,
+        room.hostSeen + 16001,
+        room.auto || Infinity,
+        room.hand.until || Infinity,
+      )
     }
   } else {
-    const t = update.table
-    if (update.cleared || (!t.round && !t.dealer && !t.seats.length)) return null
-    if (t.dealer) next = Math.min(next, t.dealer.seen + 90001)
-    for (const player of [t.dealer, ...t.seats]) {
+    const table = update.table
+    if (update.cleared || (!table.round && !table.dealer && !table.seats.length)) return null
+    if (table.dealer) next = Math.min(next, table.dealer.seen + 90001)
+    for (const player of [table.dealer, ...table.seats]) {
       if (!player) continue
       if (player.seen + 35001 > now) next = Math.min(next, player.seen + 35001)
-      if (player !== t.dealer && (t.phase === "bets" || t.phase === "result"))
+      if (player !== table.dealer && (table.phase === "bets" || table.phase === "result"))
         next = Math.min(next, player.seen + 180000)
     }
   }

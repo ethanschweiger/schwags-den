@@ -44,7 +44,9 @@ async function lobbyCode(db: D1Database, publish: Publish) {
 async function owner(token?: string) {
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return false
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))
-  const digest = [...new Uint8Array(hash)].map((v) => v.toString(16).padStart(2, "0")).join("")
+  const digest = [...new Uint8Array(hash)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
   return digest === env.HOST_SHA256 || digest === env.SECONDARY_HOST_SHA256
 }
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -59,21 +61,21 @@ export async function POST(req: Request, publish: Publish = () => {}) {
       return send({ error: "JSON required." }, 400)
     const raw = await req.text()
     if (raw.length > 6500) throw new Invalid("Request too large.")
-    const b = JSON.parse(raw) as Command
-    if (!b || typeof b.key !== "string" || !/^[0-9a-f]{64}$/.test(b.key))
+    const command = JSON.parse(raw) as Command
+    if (!command || typeof command.key !== "string" || !/^[0-9a-f]{64}$/.test(command.key))
       throw new Invalid("Invalid seat key.")
-    if (b.type === "lobby") {
-      return send({ code: await lobbyCode(db, publish), hostAllowed: await owner(b.owner) })
+    if (command.type === "lobby") {
+      return send({ code: await lobbyCode(db, publish), hostAllowed: await owner(command.owner) })
     }
-    if (b.type === "create") {
-      if (!(await owner(b.owner)))
+    if (command.type === "create") {
+      if (!(await owner(command.owner)))
         throw new Invalid("Open the private host shortcut to start a game.")
       // Hosting works even if the previous table went idle while nobody was online.
       if (await lobbyCode(db, publish))
         throw new Invalid("A table is already open. Refresh to join it.")
       for (let i = 0; i < 4; i++) {
-        const r = { ...create(code(), b.key, b.name, b.config), single: 1 }
-        if (b.avatar) change(r, { ...b, type: "avatar" })
+        const room = { ...create(code(), command.key, command.name, command.config), single: 1 }
+        if (command.avatar) change(room, { ...command, type: "avatar" })
         const touched = Date.now()
         const hit = await db
           .prepare(
@@ -81,25 +83,25 @@ export async function POST(req: Request, publish: Publish = () => {}) {
               active +
               ")",
           )
-          .bind(r.code, JSON.stringify(r), touched)
+          .bind(room.code, JSON.stringify(room), touched)
           .run()
         if (hit.meta.changes) {
-          publish({ game: "poker", room: r, rev: 1, touched, created: true })
-          return send({ ...view(r, b.key, 1), idleUntil: deadline(touched) })
+          publish({ game: "poker", room: room, rev: 1, touched, created: true })
+          return send({ ...view(room, command.key, 1), idleUntil: deadline(touched) })
         }
       }
       throw new Invalid("A table is already open. Refresh to join it.")
     }
-    if (!/^[A-Z2-9]{6}$/.test(b.code)) throw new Invalid("Enter a valid six-character code.")
+    if (!/^[A-Z2-9]{6}$/.test(command.code)) throw new Invalid("Enter a valid six-character code.")
     for (let i = 0; i < 6; i++) {
       const row = await db
         .prepare("SELECT code,revision,state,touched FROM rooms WHERE code=?")
-        .bind(b.code)
+        .bind(command.code)
         .first<Saved & { state: string }>()
       if (!row) return send({ error: "No table found with that code." }, 404)
-      const r = JSON.parse(row.state) as Room,
+      const room = JSON.parse(row.state) as Room,
         rev = row.revision
-      if (r.closed) throw new Invalid("This table has closed.")
+      if (room.closed) throw new Invalid("This table has closed.")
       if (expired(row.touched)) {
         if (!(await removeExpired(db, row, publish))) continue
         return send(
@@ -108,63 +110,64 @@ export async function POST(req: Request, publish: Publish = () => {}) {
         )
       }
       // Watching never refreshes activity or changes a live game.
-      if (b.type === "watch")
-        return send({ ...watch(r, rev, b.rev), idleUntil: deadline(row.touched) })
+      if (command.type === "watch")
+        return send({ ...watch(room, rev, command.rev), idleUntil: deadline(row.touched) })
       if (
-        b.type === "restore" &&
-        (await owner(b.owner)) &&
-        (r as Room & { single?: number }).single === 1
+        command.type === "restore" &&
+        (await owner(command.owner)) &&
+        (room as Room & { single?: number }).single === 1
       ) {
-        r.players[0].key = b.key
+        room.players[0].key = command.key
         const saved = await db
           .prepare("UPDATE rooms SET state=?,revision=revision+1 WHERE code=? AND revision=?")
-          .bind(JSON.stringify(r), b.code, rev)
+          .bind(JSON.stringify(room), command.code, rev)
           .run()
         if (saved.meta.changes) {
-          publish({ game: "poker", room: r, rev: rev + 1, touched: row.touched })
-          return send({ ...view(r, b.key, rev + 1), idleUntil: deadline(row.touched) })
+          publish({ game: "poker", room: room, rev: rev + 1, touched: row.touched })
+          return send({ ...view(room, command.key, rev + 1), idleUntil: deadline(row.touched) })
         }
         continue
       }
-      if (b.type !== "join" && b.type !== "seats") member(r, b.key)
-      if (b.type === "seats")
-        return send({ open: available(r), cap: r.next.game === "Hold’em" ? 9 : 6 })
-      const repeatJoin = b.type === "join" && r.players.some((p) => p.key === b.key)
-      const advanced = tick(r, b.key)
+      if (command.type !== "join" && command.type !== "seats") member(room, command.key)
+      if (command.type === "seats")
+        return send({ open: available(room), cap: room.next.game === "Hold’em" ? 9 : 6 })
+      const repeatJoin =
+        command.type === "join" && room.players.some((player) => player.key === command.key)
+      const advanced = tick(room, command.key)
       if (!advanced) {
-        if (b.type === "sync")
+        if (command.type === "sync")
           return send(
-            b.rev === rev
+            command.rev === rev
               ? { same: true, now: Date.now() }
-              : { ...view(r, b.key, rev), idleUntil: deadline(row.touched) },
+              : { ...view(room, command.key, rev), idleUntil: deadline(row.touched) },
           )
         if (
-          ["stacks", "config", "pause"].includes(b.type) &&
-          b.num !== undefined &&
-          b.num !== r.num
+          ["stacks", "config", "pause"].includes(command.type) &&
+          command.num !== undefined &&
+          command.num !== room.num
         )
           throw new Invalid("Table changed. Check your edits and retry.")
         // Membership was checked above. A keep request only renews the deadline.
-        if (b.type !== "keep") change(r, b)
+        if (command.type !== "keep") change(room, command)
       }
       const touched = advanced || repeatJoin ? row.touched : Date.now()
       const result = await db
         .prepare(
           "UPDATE rooms SET state=?,revision=revision+1,touched=? WHERE code=? AND revision=?",
         )
-        .bind(JSON.stringify(r), touched, b.code, rev)
+        .bind(JSON.stringify(room), touched, command.code, rev)
         .run()
       if (!result.meta.changes) continue
-      publish({ game: "poker", room: r, rev: rev + 1, touched })
-      if (advanced && b.type !== "sync") continue
-      if (b.type === "leave" || b.type === "close") return send({ left: true })
-      return send({ ...view(r, b.key, rev + 1), idleUntil: deadline(touched) })
+      publish({ game: "poker", room: room, rev: rev + 1, touched })
+      if (advanced && command.type !== "sync") continue
+      if (command.type === "leave" || command.type === "close") return send({ left: true })
+      return send({ ...view(room, command.key, rev + 1), idleUntil: deadline(touched) })
     }
     return send({ error: "Table busy. Retry your action." }, 409)
-  } catch (e) {
-    if (e instanceof Invalid || e instanceof SyntaxError)
-      return send({ error: e instanceof Invalid ? e.message : "Invalid data." }, 400)
-    console.error("Table request failed", e instanceof Error ? e.message : "Internal error")
+  } catch (error) {
+    if (error instanceof Invalid || error instanceof SyntaxError)
+      return send({ error: error instanceof Invalid ? error.message : "Invalid data." }, 400)
+    console.error("Table request failed", error instanceof Error ? error.message : "Internal error")
     return send({ error: "Table temporarily unavailable. Please retry." }, 500)
   }
 }

@@ -8,7 +8,7 @@ export function equity(
   dead: number[] = [],
 ) {
   const unavailable = new Set([...hands.flat(), ...boards.flat(), ...dead])
-  const deck = Array.from({ length: 52 }, (_, i) => i).filter((c) => !unavailable.has(c))
+  const deck = Array.from({ length: 52 }, (_, i) => i).filter((card) => !unavailable.has(card))
   const hold = hands[0].length === 2
   const shares = groups.map(() => hands.map(() => 0))
   const strength = hands.map(() => 0)
@@ -17,29 +17,30 @@ export function equity(
   const table = new Map<number, number>()
   const five = (a: number, b: number, c: number, d: number, e: number) => {
     const key = keys[a] + keys[b] + keys[c] + keys[d] + keys[e]
-    let v = table.get(key)
-    if (v === undefined) {
-      v = score([a % 13, (b % 13) + 13, c, d, e])
-      table.set(key, v)
+    let rankScore = table.get(key)
+    if (rankScore === undefined) {
+      rankScore = score([a % 13, (b % 13) + 13, c, d, e])
+      table.set(key, rankScore)
     }
     if (suits[a] & suits[b] & suits[c] & suits[d] & suits[e])
-      return v + (v >= 4 * unit ? 4 : 5) * unit
-    return v
+      return rankScore + (rankScore >= 4 * unit ? 4 : 5) * unit
+    return rankScore
   }
   const cache = hands.map(() => new Int32Array(52 ** 3))
   const three = (i: number, x: number, y: number, z: number) => {
     const key = (x * 52 + y) * 52 + z
     const known = cache[i][key]
     if (known) return known
-    const h = hands[i]
-    let mx = 0
-    for (let p = 0; p < h.length; p++)
-      for (let q = 0; q < p; q++) mx = Math.max(mx, five(x, y, z, h[p], h[q]))
-    return (cache[i][key] = mx)
+    const holeCards = hands[i]
+    let bestScore = 0
+    for (let p = 0; p < holeCards.length; p++)
+      for (let q = 0; q < p; q++)
+        bestScore = Math.max(bestScore, five(x, y, z, holeCards[p], holeCards[q]))
+    return (cache[i][key] = bestScore)
   }
   let total = 0
-  function evalBoard(bd: number[]) {
-    const [a, b, c, d, e] = bd
+  function evalBoard(boardCards: number[]) {
+    const [a, b, c, d, e] = boardCards
     const board = hold ? five(a, b, c, d, e) : 0
     for (let i = 0; i < hands.length; i++) {
       let top = Math.max(
@@ -69,29 +70,30 @@ export function equity(
     }
     for (let i = 0; i < groups.length; i++) {
       let max = 0,
-        n = 0
-      for (const p of groups[i]) {
-        if (strength[p] > max) {
-          max = strength[p]
-          n = 0
+        winnerCount = 0
+      for (const playerIndex of groups[i]) {
+        if (strength[playerIndex] > max) {
+          max = strength[playerIndex]
+          winnerCount = 0
         }
-        if (strength[p] === max) n++
+        if (strength[playerIndex] === max) winnerCount++
       }
-      for (const p of groups[i]) if (strength[p] === max) shares[i][p] += 1 / n
+      for (const playerIndex of groups[i])
+        if (strength[playerIndex] === max) shares[i][playerIndex] += 1 / winnerCount
     }
     total++
   }
-  function visit(b: number[], start: number) {
-    if (b.length === 5) {
-      evalBoard(b)
+  function visit(boardCards: number[], start: number) {
+    if (boardCards.length === 5) {
+      evalBoard(boardCards)
       return
     }
-    for (let i = start; i <= deck.length - (5 - b.length); i++) {
-      b.push(deck[i])
-      visit(b, i + 1)
-      b.pop()
+    for (let i = start; i <= deck.length - (5 - boardCards.length); i++) {
+      boardCards.push(deck[i])
+      visit(boardCards, i + 1)
+      boardCards.pop()
     }
   }
-  for (const b of boards) visit(b.slice(), 0)
-  return { total, percent: shares.map((row) => row.map((v) => (100 * v) / total)) }
+  for (const boardCards of boards) visit(boardCards.slice(), 0)
+  return { total, percent: shares.map((row) => row.map((share) => (100 * share) / total)) }
 }

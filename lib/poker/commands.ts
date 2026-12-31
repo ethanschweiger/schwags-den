@@ -19,246 +19,275 @@ import {
 } from "./model.ts"
 import { rabbitHunt } from "./settlement.ts"
 
-function pause(r: Room, why: string) {
+function pause(room: Room, why: string) {
   const now = Date.now()
-  r.remaining = Math.max(0, (r.hand?.until || r.auto) - now)
-  if (r.hand) r.hand.until = 0
-  r.auto = 0
-  r.pause = why
-  log(r, why)
+  room.remaining = Math.max(0, (room.hand?.until || room.auto) - now)
+  if (room.hand) room.hand.until = 0
+  room.auto = 0
+  room.pause = why
+  log(room, why)
 }
 
-function resume(r: Room) {
-  const h = r.hand
-  if (h?.phase === "play" && r.next.timer)
-    h.until = Date.now() + (r.remaining || r.next.timer * 1000)
-  if (h?.phase === "done" && funded(r).length >= 2) r.auto = Date.now() + (r.remaining || 5000)
-  r.pause = ""
-  r.remaining = 0
-  log(r, "Table resumed.")
+function resume(room: Room) {
+  const hand = room.hand
+  if (hand?.phase === "play" && room.next.timer)
+    hand.until = Date.now() + (room.remaining || room.next.timer * 1000)
+  if (hand?.phase === "done" && funded(room).length >= 2)
+    room.auto = Date.now() + (room.remaining || 5000)
+  room.pause = ""
+  room.remaining = 0
+  log(room, "Table resumed.")
 }
 
-export function tick(r: Room, key: string) {
-  const h = r.hand,
+export function tick(room: Room, key: string) {
+  const hand = room.hand,
     now = Date.now(),
-    host = key === r.players[0].key
+    host = key === room.players[0].key
   let changed = false
-  const away = now - r.hostSeen > 16000
-  if (host && now - r.hostSeen > 4500) {
-    r.hostSeen = now
+  const away = now - room.hostSeen > 16000
+  if (host && now - room.hostSeen > 4500) {
+    room.hostSeen = now
     changed = true
   }
-  if (!host && away && h && !r.pause) {
-    pause(r, "Host disconnected")
+  if (!host && away && hand && !room.pause) {
+    pause(room, "Host disconnected")
     return true
   }
-  if (host && r.pause === "Host disconnected") {
-    resume(r)
+  if (host && room.pause === "Host disconnected") {
+    resume(room)
     return true
   }
-  if (r.pause) return changed
-  if (host && away && h) {
-    if (h.until) h.until = now + r.next.timer * 1000
-    if (r.auto) r.auto = now + 5000
+  if (room.pause) return changed
+  if (host && away && hand) {
+    if (hand.until) hand.until = now + room.next.timer * 1000
+    if (room.auto) room.auto = now + 5000
     return true
   }
-  if (h?.until && h.phase === "play" && now >= h.until) {
-    pause(r, "Turn expired")
+  if (hand?.until && hand.phase === "play" && now >= hand.until) {
+    pause(room, "Turn expired")
     return true
   }
-  if (r.auto && now >= r.auto) {
-    r.auto = 0
-    if (funded(r).length >= 2) deal(r)
+  if (room.auto && now >= room.auto) {
+    room.auto = 0
+    if (funded(room).length >= 2) deal(room)
     return true
   }
   return changed
 }
 
-function voidHand(r: Room) {
-  const h = r.hand!
-  check(h && h.phase !== "done")
-  for (const s of h.seats) get(r, s).stack += s.paid
-  log(r, "Hand #" + h.num + " voided by host · all bets refunded.")
-  r.pause = ""
-  r.auto = 0
-  r.button = h.lastButton
-  r.progress = h.rotationBefore
-  finishPending(r)
-  r.hand = null
+function voidHand(room: Room) {
+  const hand = room.hand!
+  check(hand && hand.phase !== "done")
+  for (const seat of hand.seats) get(room, seat).stack += seat.paid
+  log(room, "Hand #" + hand.num + " voided by host · all bets refunded.")
+  room.pause = ""
+  room.auto = 0
+  room.button = hand.lastButton
+  room.progress = hand.rotationBefore
+  finishPending(room)
+  room.hand = null
 }
 
-export function change(r: Room, b: Command) {
-  command(r, b)
-  if (r.hand?.phase === "done" && !r.pause && !r.closed) {
-    if (funded(r).length < 2) r.auto = 0
-    else if (!r.auto) r.auto = Date.now() + 5000
+export function change(room: Room, request: Command) {
+  command(room, request)
+  if (room.hand?.phase === "done" && !room.pause && !room.closed) {
+    if (funded(room).length < 2) room.auto = 0
+    else if (!room.auto) room.auto = Date.now() + 5000
   }
 }
 
-function command(r: Room, b: Command) {
-  const h = r.hand,
-    live = h && h.phase !== "done"
-  if (b.type === "join") {
-    if (r.players.some((p) => p.key === b.key)) {
-      member(r, b.key)
+function command(room: Room, request: Command) {
+  const hand = room.hand,
+    live = hand && hand.phase !== "done"
+  if (request.type === "join") {
+    if (room.players.some((player) => player.key === request.key)) {
+      member(room, request.key)
       return
     }
-    const open = available(r)
+    const open = available(room)
     check(open.length, "This table is full.")
-    const p = player(b.key, b.name)
-    p.position = b.position ?? open[0]
-    p.avatar = amount(b.avatar ?? 0, 0, 8)
-    check(open.includes(p.position), "That seat is taken. Pick another.")
+    const newPlayer = player(request.key, request.name)
+    newPlayer.position = request.position ?? open[0]
+    newPlayer.avatar = amount(request.avatar ?? 0, 0, 8)
+    check(open.includes(newPlayer.position), "That seat is taken. Pick another.")
     check(
-      !people(r).some((x) => x.name.toLowerCase() === p.name.toLowerCase()),
+      !people(room).some(
+        (candidate) => candidate.name.toLowerCase() === newPlayer.name.toLowerCase(),
+      ),
       "That name is already seated.",
     )
-    r.players.push(p)
-    log(r, p.name + " joined.")
+    room.players.push(newPlayer)
+    log(room, newPlayer.name + " joined.")
     return
   }
-  const p = member(r, b.key)
-  const seat = h?.seats.find((s) => s.id === p.id)
-  if (b.type === "avatar") {
-    p.avatar = amount(b.avatar, 0, 8)
+  const sender = member(room, request.key)
+  const seat = hand?.seats.find((seat) => seat.id === sender.id)
+  if (request.type === "avatar") {
+    sender.avatar = amount(request.avatar, 0, 8)
     return
   }
-  if (b.type === "chat") {
+  if (request.type === "chat") {
     check(
-      typeof b.text === "string" && b.text.trim().length > 0 && b.text.length <= 240,
+      typeof request.text === "string" &&
+        request.text.trim().length > 0 &&
+        request.text.length <= 240,
       "Keep messages under 240 characters.",
     )
-    r.chat.push({ name: p.name, text: b.text.trim(), at: Date.now() })
-    if (r.chat.length > 100) r.chat.shift()
+    room.chat.push({ name: sender.name, text: request.text.trim(), at: Date.now() })
+    if (room.chat.length > 100) room.chat.shift()
     return
   }
-  if (b.type === "rabbit") {
+  if (request.type === "rabbit") {
     check(
-      r.next.rabbit && h?.phase === "done" && h.street < 3 && b.num === h.num,
+      room.next.rabbit && hand?.phase === "done" && hand.street < 3 && request.num === hand.num,
       "Rabbit hunt requires a hand that ended before the river.",
     )
-    rabbitHunt(r)
+    rabbitHunt(room)
     return
   }
-  if (b.type === "act") {
-    check(!r.pause, "The table is paused.")
+  if (request.type === "act") {
+    check(!room.pause, "The table is paused.")
     check(
-      h && h.phase === "play" && h.seats[h.actor] === seat && b.num === h.num && b.seq === h.seq,
+      hand &&
+        hand.phase === "play" &&
+        hand.seats[hand.actor] === seat &&
+        request.num === hand.num &&
+        request.seq === hand.seq,
       "The turn has changed.",
     )
-    action(r, b.kind, b.target)
+    action(room, request.kind, request.target)
     return
   }
-  if (b.type === "show" || b.type === "hide") {
-    check(h && seat && b.num === h.num, "These cards aren’t in play.")
-    amount(b.index, -1, seat.cards.length - 1)
-    const visible = b.type === "show"
+  if (request.type === "show" || request.type === "hide") {
+    check(hand && seat && request.num === hand.num, "These cards aren’t in play.")
+    amount(request.index, -1, seat.cards.length - 1)
+    const visible = request.type === "show"
     check(visible || !seat.locked, "Required reveals stay visible.")
-    if (b.index === -1) seat.shown.fill(visible)
-    else seat.shown[b.index] = visible
+    if (request.index === -1) seat.shown.fill(visible)
+    else seat.shown[request.index] = visible
     log(
-      r,
-      p.name + (visible ? " showed " : " hid ") + (b.index === -1 ? "their cards." : "a card."),
+      room,
+      sender.name +
+        (visible ? " showed " : " hid ") +
+        (request.index === -1 ? "their cards." : "a card."),
     )
     return
   }
-  if (b.type === "sit") {
-    p.sit = !p.sit
-    log(r, p.name + (p.sit ? " will sit out." : " is back."))
+  if (request.type === "sit") {
+    sender.sit = !sender.sit
+    log(room, sender.name + (sender.sit ? " will sit out." : " is back."))
     return
   }
-  const host = p === r.players[0]
-  check(host || b.type === "leave", "Only the host can do that.")
-  if (b.type === "kick" || b.type === "leave") {
-    const target = b.type === "leave" ? p : people(r).find((x) => x.id === b.id)
-    check(target && target !== r.players[0], "The host must end the table or transfer hosting.")
-    if (b.type === "kick" && live && b.kind !== "now" && h.seats.some((s) => s.id === target.id)) {
+  const host = sender === room.players[0]
+  check(host || request.type === "leave", "Only the host can do that.")
+  if (request.type === "kick" || request.type === "leave") {
+    const target =
+      request.type === "leave"
+        ? sender
+        : people(room).find((candidate) => candidate.id === request.id)
+    check(target && target !== room.players[0], "The host must end the table or transfer hosting.")
+    if (
+      request.type === "kick" &&
+      live &&
+      request.kind !== "now" &&
+      hand.seats.some((seat) => seat.id === target.id)
+    ) {
       target.kicking = !target.kicking
-      log(r, target.name + (target.kicking ? " will be removed after the hand." : " will stay."))
+      log(room, target.name + (target.kicking ? " will be removed after the hand." : " will stay."))
       return
     }
     target.gone = true
-    log(r, target.name + (b.type === "leave" ? " left." : " was removed by the host."))
-    if (h && h.actor >= 0 && h.seats[h.actor].id === target.id) {
-      if (r.pause === "Turn expired") r.pause = ""
-      action(r, legal(r).call ? "fold" : "check", 0)
+    log(room, target.name + (request.type === "leave" ? " left." : " was removed by the host."))
+    if (hand && hand.actor >= 0 && hand.seats[hand.actor].id === target.id) {
+      if (room.pause === "Turn expired") room.pause = ""
+      action(room, legal(room).call ? "fold" : "check", 0)
     }
     return
   }
-  if (b.type === "stacks") {
-    check(b.stacks && typeof b.stacks === "object")
-    for (const [id, n] of Object.entries(b.stacks)) {
-      const q = people(r).find((x) => x.id === id)
-      check(q, "Player left the table.")
-      amount(n, 0)
-      if (live && h.seats.some((s) => s.id === id)) {
-        q.queued = n
-        log(r, "Host queued " + money(n) + " for " + q.name + " after this hand.")
+  if (request.type === "stacks") {
+    check(request.stacks && typeof request.stacks === "object")
+    for (const [id, stack] of Object.entries(request.stacks)) {
+      const targetPlayer = people(room).find((candidate) => candidate.id === id)
+      check(targetPlayer, "Player left the table.")
+      amount(stack, 0)
+      if (live && hand.seats.some((seat) => seat.id === id)) {
+        targetPlayer.queued = stack
+        log(room, "Host queued " + money(stack) + " for " + targetPlayer.name + " after this hand.")
         continue
       }
-      if (q.stack !== n)
-        record(r, "Host set " + q.name + " · " + money(q.stack) + " to " + money(n))
-      q.stack = n
+      if (targetPlayer.stack !== stack)
+        record(
+          room,
+          "Host set " +
+            targetPlayer.name +
+            " · " +
+            money(targetPlayer.stack) +
+            " to " +
+            money(stack),
+        )
+      targetPlayer.stack = stack
     }
     return
   }
-  if (b.type === "appearance") {
-    const felt = amount(b.felt!, 0, felts.length - 1)
-    const deckStyle = amount(b.deckStyle!, 0, decks.length - 1)
-    r.felt = felt
-    r.deckStyle = deckStyle
+  if (request.type === "appearance") {
+    const felt = amount(request.felt!, 0, felts.length - 1)
+    const deckStyle = amount(request.deckStyle!, 0, decks.length - 1)
+    room.felt = felt
+    room.deckStyle = deckStyle
     return
   }
-  if (b.type === "config") {
-    const opts = config(b.config)
+  if (request.type === "config") {
+    const opts = config(request.config)
     if (
-      opts.orbit !== r.next.orbit ||
-      opts.game !== r.next.game ||
-      opts.every !== r.next.every ||
-      String(opts.mix) !== String(r.next.mix)
+      opts.orbit !== room.next.orbit ||
+      opts.game !== room.next.game ||
+      opts.every !== room.next.every ||
+      String(opts.mix) !== String(room.next.mix)
     )
-      r.progress = 0
+      room.progress = 0
     if (!opts.stand && !live) {
-      r.entrants = []
-      r.standing = []
+      room.entrants = []
+      room.standing = []
     }
-    if (h && h.phase === "play" && !r.pause && r.next.timer !== opts.timer)
-      h.until = opts.timer ? Date.now() + opts.timer * 1000 : 0
-    r.next = opts
-    rabbitHunt(r)
-    log(r, "Table updated · " + opts.game + " · " + money(opts.sb) + " / " + money(opts.bb))
+    if (hand && hand.phase === "play" && !room.pause && room.next.timer !== opts.timer)
+      hand.until = opts.timer ? Date.now() + opts.timer * 1000 : 0
+    room.next = opts
+    rabbitHunt(room)
+    log(room, "Table updated · " + opts.game + " · " + money(opts.sb) + " / " + money(opts.bb))
     return
   }
-  if (b.type === "pause") {
-    if (r.pause) resume(r)
-    else pause(r, "Paused by host")
+  if (request.type === "pause") {
+    if (room.pause) resume(room)
+    else pause(room, "Paused by host")
     return
   }
-  if (b.type === "timeout") {
-    check(h && r.pause === "Turn expired" && h.seq === b.seq && h.num === b.num)
-    r.pause = ""
-    action(r, legal(r).call ? "fold" : "check", 0)
+  if (request.type === "timeout") {
+    check(
+      hand && room.pause === "Turn expired" && hand.seq === request.seq && hand.num === request.num,
+    )
+    room.pause = ""
+    action(room, legal(room).call ? "fold" : "check", 0)
     return
   }
-  if (b.type === "deal") {
-    check(!r.pause, "Resume the table first.")
-    check(b.num === r.num, "The table has changed.")
-    deal(r)
+  if (request.type === "deal") {
+    check(!room.pause, "Resume the table first.")
+    check(request.num === room.num, "The table has changed.")
+    deal(room)
     return
   }
-  if (b.type === "close") {
-    if (live) voidHand(r)
-    r.closed = true
+  if (request.type === "close") {
+    if (live) voidHand(room)
+    room.closed = true
     return
   }
-  check(h && b.num === h.num, "The hand has changed.")
-  if (b.type === "void") {
-    voidHand(r)
+  check(hand && request.num === hand.num, "The hand has changed.")
+  if (request.type === "void") {
+    voidHand(room)
     return
   }
-  if (b.type === "run") {
-    check(!r.pause)
-    run(r, b.target, b.choices)
+  if (request.type === "run") {
+    check(!room.pause)
+    run(room, request.target, request.choices)
     return
   }
   throw new Invalid("Unknown command.")

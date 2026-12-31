@@ -16,29 +16,37 @@ export type Effect = keyof typeof variants
 type Hit = [effect: Effect, delayMs: number, volume: number]
 type Hand = State["hand"]
 
-export function rabbitDelay(street: number, k: number) {
-  return 610 + (street === 0 ? [0, 60, 120, 370, 650][k] : street === 1 ? (k - 3) * 280 : 0)
+export function rabbitDelay(street: number, cardIndex: number) {
+  return (
+    610 +
+    (street === 0 ? [0, 60, 120, 370, 650][cardIndex] : street === 1 ? (cardIndex - 3) * 280 : 0)
+  )
 }
 
 // Compare actual transitions. Polls, re-seating and UI changes are silent.
-export function tableSounds(before: Hand, h: Hand): Hit[] {
-  if (!h) return []
+export function tableSounds(before: Hand, hand: Hand): Hit[] {
+  if (!hand) return []
   const hits: Hit[] = []
-  const fresh = before?.num !== h.num
-  const done = h.phase === "done"
+  const fresh = before?.num !== hand.num
+  const done = hand.phase === "done"
   if (fresh) {
     hits.push(["deal", 0, 0.74], ["deal", 98, 0.65], ["deal", 202, 0.76])
-  } else if (before && before.seq !== h.seq && h.sound && Object.hasOwn(variants, h.sound)) {
-    hits.push([h.sound as Effect, 0, 1])
+  } else if (
+    before &&
+    before.seq !== hand.seq &&
+    hand.sound &&
+    Object.hasOwn(variants, hand.sound)
+  ) {
+    hits.push([hand.sound as Effect, 0, 1])
   }
-  if (h.rabbit && !before?.rabbit) {
-    const cards = h.street === 0 ? [0, 1, 2, 3, 4] : h.street === 1 ? [3, 4] : [4]
-    for (const card of cards) hits.push(["board", rabbitDelay(h.street, card) + 20, 0.57])
-  } else if (!h.rabbit) {
+  if (hand.rabbit && !before?.rabbit) {
+    const cards = hand.street === 0 ? [0, 1, 2, 3, 4] : hand.street === 1 ? [3, 4] : [4]
+    for (const card of cards) hits.push(["board", rabbitDelay(hand.street, card) + 20, 0.57])
+  } else if (!hand.rabbit) {
     const prev = fresh ? 0 : (before?.boards[0]?.length ?? 0)
-    const shown = h.boards[0]?.length ?? 0
+    const shown = hand.boards[0]?.length ?? 0
     const count = Math.min(3, shown - prev)
-    const start = fresh ? 325 : h.sound === "allin" ? 315 : 185
+    const start = fresh ? 325 : hand.sound === "allin" ? 315 : 185
     for (let i = 0; i < count; i++) hits.push(["board", start + i * 82, 0.68])
   }
   if (done && (fresh || before?.phase !== "done")) {
@@ -59,14 +67,14 @@ export function setVolume(value: number) {
   localStorage.setItem("sd-volume", String(value))
   if (context && output) output.gain.setTargetAtTime(value / 100, context.currentTime, 0.015)
 }
-function samples(ac: AudioContext) {
+function samples(audioContext: AudioContext) {
   if (!pending) {
     pending = fetch("/table-foley-v1.wav", { cache: "force-cache" })
       .then((res) => {
         if (!res.ok) throw Error("Audio unavailable")
         return res.arrayBuffer()
       })
-      .then((bytes) => ac.decodeAudioData(bytes))
+      .then((bytes) => audioContext.decodeAudioData(bytes))
       .catch((error) => {
         pending = undefined
         throw error
@@ -104,31 +112,31 @@ export async function playHits(hits: Hit[]) {
     localStorage.getItem("rc-quiet") === "yes"
   )
     return
-  const ac = context,
+  const audioContext = context,
     master = output,
     token = generation,
     when = performance.now()
   try {
-    const buffer = await samples(ac)
+    const buffer = await samples(audioContext)
     if (
       token !== generation ||
       document.hidden ||
-      ac.state !== "running" ||
+      audioContext.state !== "running" ||
       performance.now() - when > 400
     )
       return
-    const start = ac.currentTime + 0.005
+    const start = audioContext.currentTime + 0.005
     for (const [kind, ms, volume] of hits) {
-      const n = variants[kind],
+      const variantCount = variants[kind],
         prev = last.get(kind)
-      const i =
+      const variant =
         prev === undefined
-          ? Math.floor(Math.random() * n)
-          : (prev + 1 + Math.floor(Math.random() * (n - 1))) % n
-      last.set(kind, i)
-      const [offset, duration] = cues[kind + i]
-      const src = ac.createBufferSource(),
-        gain = ac.createGain()
+          ? Math.floor(Math.random() * variantCount)
+          : (prev + 1 + Math.floor(Math.random() * (variantCount - 1))) % variantCount
+      last.set(kind, variant)
+      const [offset, duration] = cues[kind + variant]
+      const src = audioContext.createBufferSource(),
+        gain = audioContext.createGain()
       src.buffer = buffer
       src.playbackRate.value = 0.985 + Math.random() * 0.03
       gain.gain.value = volume

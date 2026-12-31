@@ -29,28 +29,28 @@ import {
 import { Component, type ReactNode } from "react"
 
 export function Table({
-  s,
+  table,
   send,
   open,
   busy,
   offset,
   watchName,
 }: {
-  s: State
+  table: State
   send: SendFn
-  open: (p: Panel) => void
+  open: (panel: Panel) => void
   busy: boolean
   offset: number
   watchName: string
 }) {
-  const host = s.me === s.host,
-    me = s.players.find((p) => p.id === s.me)!,
-    h = s.hand
-  const live = h && h.phase !== "done",
-    opts = live ? h.opts : s.next
-  const onDeck = bombHand(s.next, s.completed)
+  const host = table.me === table.host,
+    me = table.players.find((player) => player.id === table.me)!,
+    hand = table.hand
+  const live = hand && hand.phase !== "done",
+    opts = live ? hand.opts : table.next
+  const onDeck = bombHand(table.next, table.completed)
   return (
-    <main className="table" data-felt={s.felt} data-deck={s.deckStyle}>
+    <main className="table" data-felt={table.felt} data-deck={table.deckStyle}>
       <header>
         <div className="row">
           <Logo />
@@ -63,12 +63,12 @@ export function Table({
           <a className="modeLink" href="/blackjack" target="_blank" rel="noopener">
             Blackjack
           </a>
-          <Tools s={s} open={open} />
+          <Tools table={table} open={open} />
           <button onClick={() => open("players")}>
             <UsersRound />
-            Players <b>{s.players.filter((p) => !p.gone).length}</b>
+            Players <b>{table.players.filter((player) => !player.gone).length}</b>
           </button>
-          {!s.spectator && (
+          {!table.spectator && (
             <>
               <button onClick={() => open("stats")}>
                 <ChartNoAxesColumn />
@@ -90,7 +90,7 @@ export function Table({
             <CircleHelp />
           </button>
           <button
-            title={s.spectator ? "Stop watching" : "Leave table"}
+            title={table.spectator ? "Stop watching" : "Leave table"}
             className="icon"
             onClick={() => open("leave")}
           >
@@ -104,24 +104,24 @@ export function Table({
           <span>
             {money(opts.sb)} / {money(opts.bb)}
           </span>
-          <small>{h ? "Hand #" + h.num : "Play chips only"}</small>
-          {!!s.next.timer && (
+          <small>{hand ? "Hand #" + hand.num : "Play chips only"}</small>
+          {!!table.next.timer && (
             <small>
               <Timer />
-              {s.next.timer}s
+              {table.next.timer}s
             </small>
           )}
         </div>
         <div className="row">
           {live && (
             <small>
-              Next · {s.next.game} · {money(s.next.sb)} / {money(s.next.bb)}
+              Next · {table.next.game} · {money(table.next.sb)} / {money(table.next.bb)}
             </small>
           )}
           {host ? (
             <>
-              {h && !s.pause && (
-                <button onClick={() => send({ type: "pause", num: s.num })}>
+              {hand && !table.pause && (
+                <button onClick={() => send({ type: "pause", num: table.num })}>
                   <Pause />
                   Pause
                 </button>
@@ -131,17 +131,17 @@ export function Table({
                 onClick={() =>
                   send({
                     type: "config",
-                    num: s.num,
+                    num: table.num,
                     config: {
-                      ...s.next,
+                      ...table.next,
                       bomb: !onDeck,
-                      bombEvery: onDeck && !s.next.bomb ? 0 : s.next.bombEvery,
+                      bombEvery: onDeck && !table.next.bomb ? 0 : table.next.bombEvery,
                     },
                   })
                 }
               >
                 <Bomb />
-                {onDeck ? "Bomb next · " + money(s.next.ante) : "Bomb next"}
+                {onDeck ? "Bomb next · " + money(table.next.ante) : "Bomb next"}
               </button>
               {live && (
                 <button className="negative" onClick={() => open("void")}>
@@ -153,7 +153,7 @@ export function Table({
           ) : (
             onDeck && <small>Bomb next hand</small>
           )}
-          {s.spectator ? (
+          {table.spectator ? (
             <span className="spectatorTag">
               <Eye />
               Spectating
@@ -161,7 +161,7 @@ export function Table({
           ) : (
             <button onClick={() => send({ type: "sit" })}>
               {me.sit ? <Play /> : <Pause />}
-              {live && h.seats.some((t) => t.id === s.me)
+              {live && hand.seats.some((seat) => seat.id === table.me)
                 ? me.sit
                   ? "Cancel sit out"
                   : "Sit out next hand"
@@ -173,43 +173,50 @@ export function Table({
         </div>
       </div>
       <IdleWarning
-        deadline={s.idleUntil}
-        now={s.now}
+        deadline={table.idleUntil}
+        now={table.now}
         busy={busy}
-        keep={s.spectator ? undefined : () => void send({ type: "keep" })}
+        keep={table.spectator ? undefined : () => void send({ type: "keep" })}
       />
       <div className="statusline">
-        {!!h?.runStart.length && (
-          <EquityBoundary key={h.num}>
-            <Odds h={h} s={s} />
+        {!!hand?.runStart.length && (
+          <EquityBoundary key={hand.num}>
+            <Odds hand={hand} table={table} />
           </EquityBoundary>
         )}
         {opts.straddle && <small>Straddle</small>}
         {!!opts.forced && <small>Ante {money(opts.forced)}</small>}
         {!!opts.seven && opts.game === games[0] && <small>7–2 · {money(opts.seven)}</small>}
         {!!opts.stand && <small>Stand Up · {money(opts.stand)}</small>}
-        {s.next.rabbit && (
+        {table.next.rabbit && (
           <small title="Unplayed cards are shown after a hand ends before the river">
             Rabbit hunt on
           </small>
         )}
-        {!live && h && !s.pause && s.funded < 2 && (
+        {!live && hand && !table.pause && table.funded < 2 && (
           <strong>Paused · Waiting for two active players with chips</strong>
         )}
         {live && me?.sit && <small>Sitting out next hand</small>}
-        {!!s.auto && (
+        {!!table.auto && (
           <small>
-            Next hand <Countdown end={s.auto} offset={offset} />
+            Next hand <Countdown end={table.auto} offset={offset} />
           </small>
         )}
-        {s.chat.length > 0 && (
+        {table.chat.length > 0 && (
           <button className="latest" onClick={() => open("chat")}>
-            {s.chat.at(-1)?.name} · {s.chat.at(-1)?.text}
+            {table.chat.at(-1)?.name} · {table.chat.at(-1)?.text}
           </button>
         )}
       </div>
-      <Felt s={s} open={open} send={send} offset={offset} busy={busy} watchName={watchName} />
-      {s.spectator ? (
+      <Felt
+        table={table}
+        open={open}
+        send={send}
+        offset={offset}
+        busy={busy}
+        watchName={watchName}
+      />
+      {table.spectator ? (
         <div className="console watching">
           <button className="watchName" onClick={() => open("name")} title="Edit your name">
             <UserRound />
@@ -217,7 +224,7 @@ export function Table({
             <Pencil />
           </button>
           <div role="status">
-            {s.openPositions.length ? (
+            {table.openPositions.length ? (
               <>
                 <strong>Choose an open seat to play</strong>
                 <small>
@@ -233,35 +240,38 @@ export function Table({
               </>
             )}
           </div>
-          {s.pause && <small>{s.pause}</small>}
+          {table.pause && <small>{table.pause}</small>}
         </div>
       ) : (
         <div className="console">
-          {h && <Personal h={h} me={s.me} send={send} />}
-          {s.pause ? (
+          {hand && <Personal hand={hand} me={table.me} send={send} />}
+          {table.pause ? (
             <div className="row run">
-              <strong>{s.pause}</strong>
+              <strong>{table.pause}</strong>
               {host && (
                 <>
-                  <button className="primary" onClick={() => send({ type: "pause", num: s.num })}>
-                    {s.pause === "Turn expired" ? "Give more time" : "Resume"}
+                  <button
+                    className="primary"
+                    onClick={() => send({ type: "pause", num: table.num })}
+                  >
+                    {table.pause === "Turn expired" ? "Give more time" : "Resume"}
                   </button>
-                  {s.pause === "Turn expired" && h && (
-                    <button onClick={() => send({ type: "timeout", seq: h.seq, num: h.num })}>
+                  {table.pause === "Turn expired" && hand && (
+                    <button onClick={() => send({ type: "timeout", seq: hand.seq, num: hand.num })}>
                       Check or fold
                     </button>
                   )}
                 </>
               )}
             </div>
-          ) : h?.phase === "run" ? (
-            <Runouts h={h} host={host} send={send} />
-          ) : h?.legal ? (
-            <Actions key={h.num + "-" + h.seq} s={s} send={send} busy={busy} />
+          ) : hand?.phase === "run" ? (
+            <Runouts hand={hand} host={host} send={send} />
+          ) : hand?.legal ? (
+            <Actions key={hand.num + "-" + hand.seq} table={table} send={send} busy={busy} />
           ) : live ? (
             <div className="wait">
-              {h.seats.some((t) => t.id === s.me)
-                ? s.players.find((p) => p.id === h.actor)?.name + " to act"
+              {hand.seats.some((seat) => seat.id === table.me)
+                ? table.players.find((player) => player.id === hand.actor)?.name + " to act"
                 : "Waiting for the next hand"}
             </div>
           ) : host ? (
@@ -272,11 +282,11 @@ export function Table({
               </button>
               <button
                 className="primary"
-                disabled={busy || s.funded < 2}
-                onClick={() => send({ type: "deal", num: s.num })}
+                disabled={busy || table.funded < 2}
+                onClick={() => send({ type: "deal", num: table.num })}
               >
                 <Play fill="currentColor" />
-                {s.auto ? "Deal now" : s.num ? "Deal next hand" : "Start game"}
+                {table.auto ? "Deal now" : table.num ? "Deal next hand" : "Start game"}
               </button>
             </div>
           ) : (
@@ -288,7 +298,7 @@ export function Table({
                   : "Waiting for the host to deal"}
             </div>
           )}
-          {!h && host && <small>Set stacks for at least two players to start.</small>}
+          {!hand && host && <small>Set stacks for at least two players to start.</small>}
         </div>
       )}
     </main>

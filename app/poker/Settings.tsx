@@ -5,11 +5,11 @@ import { Options } from "./Options.tsx"
 import { type SendFn } from "./types.ts"
 import { useState } from "react"
 
-export function Settings({ s, submit }: { s: State; submit: SendFn }) {
-  const [c, update] = useState(s.next)
+export function Settings({ table, submit }: { table: State; submit: SendFn }) {
+  const [config, update] = useState(table.next)
   const [appearance, toggle] = useState(false),
-    [felt, pickFelt] = useState(s.felt),
-    [deckStyle, pickDeck] = useState(s.deckStyle)
+    [felt, pickFelt] = useState(table.felt),
+    [deckStyle, pickDeck] = useState(table.deckStyle)
   return (
     <>
       <div className="tabs">
@@ -32,10 +32,15 @@ export function Settings({ s, submit }: { s: State; submit: SendFn }) {
           <div>
             <strong>Table felt</strong>
             <div className="themeGrid">
-              {felts.map((v, i) => (
-                <button key={v} data-felt={i} aria-pressed={felt === i} onClick={() => pickFelt(i)}>
+              {felts.map((label, i) => (
+                <button
+                  key={label}
+                  data-felt={i}
+                  aria-pressed={felt === i}
+                  onClick={() => pickFelt(i)}
+                >
                   <i />
-                  {v}
+                  {label}
                 </button>
               ))}
             </div>
@@ -43,16 +48,16 @@ export function Settings({ s, submit }: { s: State; submit: SendFn }) {
           <div>
             <strong>Playing cards</strong>
             <div className="themeGrid deckGrid">
-              {decks.map((v, i) => (
+              {decks.map((label, i) => (
                 <button
-                  key={v}
+                  key={label}
                   data-deck={i}
                   aria-pressed={deckStyle === i}
                   onClick={() => pickDeck(i)}
                 >
                   <Card id={25} />
                   <Card id={-1} />
-                  {v}
+                  {label}
                 </button>
               ))}
             </div>
@@ -67,13 +72,13 @@ export function Settings({ s, submit }: { s: State; submit: SendFn }) {
       ) : (
         <form
           className="vertical"
-          onSubmit={(e) => {
-            e.preventDefault()
-            submit({ type: "config", num: s.num, config: c })
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit({ type: "config", num: table.num, config: config })
           }}
         >
           <p>Game and blind changes start next hand. Timer changes apply immediately.</p>
-          <Options c={c} update={update} full />
+          <Options config={config} update={update} full />
           <button className="primary">Save settings</button>
         </form>
       )}

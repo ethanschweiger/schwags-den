@@ -1,7 +1,7 @@
 import { type State } from "../../lib/engine.ts"
 import oddsWorkerURL from "../../lib/odds-worker.ts?worker&url"
 import { money } from "../../lib/shared.ts"
-import { type H, type SendFn } from "./types.ts"
+import { type HandView, type SendFn } from "./types.ts"
 import { Component, type ReactNode, useState, useEffect } from "react"
 
 export class EquityBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -14,9 +14,9 @@ export class EquityBoundary extends Component<{ children: ReactNode }, { failed:
   }
 }
 
-export function Odds({ h, s }: { h: H; s: State }) {
-  const live = h.seats.filter((t) => !t.fold)
-  const ready = live.every((t) => t.shown.every(Boolean))
+export function Odds({ hand, table }: { hand: HandView; table: State }) {
+  const live = hand.seats.filter((seat) => !seat.fold)
+  const ready = live.every((seat) => seat.shown.every(Boolean))
   const [pct, set] = useState<number[][]>([]),
     [failed, fail] = useState(false)
   useEffect(() => {
@@ -31,17 +31,17 @@ export function Odds({ h, s }: { h: H; s: State }) {
       const url = new URL(oddsWorkerURL, location.origin)
       if (url.origin !== location.origin) throw Error("Invalid equity worker URL")
       worker = new Worker(url, { type: "module" })
-      worker.onerror = (e) => {
-        e.preventDefault()
+      worker.onerror = (event) => {
+        event.preventDefault()
         unavailable()
       }
       worker.onmessageerror = unavailable
-      worker.onmessage = (e) => {
+      worker.onmessage = (event) => {
         if (!active) return
-        const rows = e.data?.percent
+        const rows = event.data?.percent
         if (
           !Array.isArray(rows) ||
-          rows.length !== h.portions.length ||
+          rows.length !== hand.portions.length ||
           !rows.every(
             (row) => Array.isArray(row) && row.length === live.length && row.every(Number.isFinite),
           )
@@ -51,10 +51,14 @@ export function Odds({ h, s }: { h: H; s: State }) {
         worker?.terminate()
       }
       worker.postMessage({
-        hands: live.map((t) => t.cards),
-        boards: h.runStart,
-        groups: h.portions.map((p) => p.ids.map((id) => live.findIndex((t) => t.id === id))),
-        dead: h.seats.filter((t) => t.fold).flatMap((t) => t.cards.filter((_, i) => t.shown[i])),
+        hands: live.map((seat) => seat.cards),
+        boards: hand.runStart,
+        groups: hand.portions.map((portion) =>
+          portion.ids.map((id) => live.findIndex((seat) => seat.id === id)),
+        ),
+        dead: hand.seats
+          .filter((seat) => seat.fold)
+          .flatMap((seat) => seat.cards.filter((_, i) => seat.shown[i])),
       })
     } catch {
       unavailable()
@@ -63,10 +67,10 @@ export function Odds({ h, s }: { h: H; s: State }) {
       active = false
       worker?.terminate()
     }
-  }, [ready, h.num])
+  }, [ready, hand.num])
   if (failed) return <small>Equity unavailable</small>
   if (!ready)
-    return h.phase === "run" ? (
+    return hand.phase === "run" ? (
       <small>All-in equity appears when all live hands are shown.</small>
     ) : null
   return (
@@ -77,9 +81,12 @@ export function Odds({ h, s }: { h: H; s: State }) {
             <small key={i}>
               {i ? "Side " + i : "Main"} ·{" "}
               {live
-                .map((t, j) =>
-                  h.portions[i].ids.includes(t.id)
-                    ? s.players.find((p) => p.id === t.id)?.name + " " + row[j].toFixed(2) + "%"
+                .map((seat, j) =>
+                  hand.portions[i].ids.includes(seat.id)
+                    ? table.players.find((player) => player.id === seat.id)?.name +
+                      " " +
+                      row[j].toFixed(2) +
+                      "%"
                     : "",
                 )
                 .filter(Boolean)
@@ -90,30 +97,34 @@ export function Odds({ h, s }: { h: H; s: State }) {
   )
 }
 
-export function Runouts({ h, send, host }: { h: H; send: SendFn; host: boolean }) {
-  const [choices, choose] = useState<number[]>(h.portions.map((p) => (p.ids.length === 1 ? 1 : 0)))
+export function Runouts({ hand, send, host }: { hand: HandView; send: SendFn; host: boolean }) {
+  const [choices, choose] = useState<number[]>(
+    hand.portions.map((portion) => (portion.ids.length === 1 ? 1 : 0)),
+  )
   if (!host) return <div className="wait">All-in · waiting for the host to choose runouts</div>
   const run = (target: number) =>
-    send({ type: "run", num: h.num, target, choices: choices.map((c) => c || target) })
-  const multiple = h.portions.filter((p) => p.ids.length > 1).length > 1
+    send({ type: "run", num: hand.num, target, choices: choices.map((choice) => choice || target) })
+  const multiple = hand.portions.filter((portion) => portion.ids.length > 1).length > 1
   return (
     <div className="run">
-      {h.portions.map(
+      {hand.portions.map(
         (part, i) =>
           part.ids.length > 1 && (
             <div className="row" key={i}>
               <strong>
                 {i ? "Side " + i : "Main pot"} · {money(part.amount)}
               </strong>
-              {[1, 2].map((n) => (
+              {[1, 2].map((runs) => (
                 <button
-                  key={n}
-                  aria-pressed={choices[i] === n}
+                  key={runs}
+                  aria-pressed={choices[i] === runs}
                   onClick={() =>
-                    multiple ? choose(choices.map((v, j) => (j === i ? n : v))) : run(n)
+                    multiple
+                      ? choose(choices.map((choice, j) => (j === i ? runs : choice)))
+                      : run(runs)
                   }
                 >
-                  Run {n === 1 ? "once" : "twice"}
+                  Run {runs === 1 ? "once" : "twice"}
                 </button>
               ))}
             </div>

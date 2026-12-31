@@ -10,7 +10,7 @@ import { UserRound } from "lucide-react"
 
 export default function Page() {
   const {
-    s,
+    table,
     allowed,
     invite,
     panel,
@@ -28,9 +28,16 @@ export default function Page() {
   } = usePokerSession()
   return (
     <>
-      {s ? (
-        <TableBoundary key={s.code} recover={recover}>
-          <Table s={s} watchName={watchName} busy={busy} send={send} open={open} offset={offset} />
+      {table ? (
+        <TableBoundary key={table.code} recover={recover}>
+          <Table
+            table={table}
+            watchName={watchName}
+            busy={busy}
+            send={send}
+            open={open}
+            offset={offset}
+          />
         </TableBoundary>
       ) : (
         <Lobby allowed={allowed} key={invite} invite={invite} send={send} busy={busy} open={open} />
@@ -38,14 +45,14 @@ export default function Page() {
       {panel && (
         <Modal name={panel} close={() => open("")}>
           {panel === "help" && <Help />}
-          {s && (
+          {table && (
             <>
-              {panel === "name" && s.spectator && (
+              {panel === "name" && table.spectator && (
                 <form
                   className="vertical"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const name = String(new FormData(e.currentTarget).get("name") || "").trim()
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const name = String(new FormData(event.currentTarget).get("name") || "").trim()
                     if (!name) return
                     rename(name)
                   }}
@@ -66,15 +73,15 @@ export default function Page() {
                   <button className="primary">Save name</button>
                 </form>
               )}
-              {panel === "players" && <Players s={s} submit={submit} send={send} />}
-              {panel === "invite" && <Invite state={s} copy={copy} />}
-              {panel === "settings" && <Settings s={s} submit={submit} />}
-              {panel === "stats" && <Stats s={s} />}
-              {panel === "log" && <HistoryPanel s={s} />}
-              {panel === "chat" && <Chat s={s} send={send} />}
+              {panel === "players" && <Players table={table} submit={submit} send={send} />}
+              {panel === "invite" && <Invite state={table} copy={copy} />}
+              {panel === "settings" && <Settings table={table} submit={submit} />}
+              {panel === "stats" && <Stats table={table} />}
+              {panel === "log" && <HistoryPanel table={table} />}
+              {panel === "chat" && <Chat table={table} send={send} />}
               {panel === "profile" && (
                 <Avatars
-                  current={s.players.find((p) => p.id === s.me)!.avatar}
+                  current={table.players.find((player) => player.id === table.me)!.avatar}
                   choose={(avatar) => submit({ type: "avatar", avatar })}
                 />
               )}
@@ -83,21 +90,21 @@ export default function Page() {
                   <p>Every bet will be returned. This hand won’t count toward session stats.</p>
                   <button
                     className="danger"
-                    onClick={() => submit({ type: "void", num: s.hand?.num })}
+                    onClick={() => submit({ type: "void", num: table.hand?.num })}
                   >
                     Void and refund bets
                   </button>
                 </>
               )}
               {panel === "leave" &&
-                (s.spectator ? (
+                (table.spectator ? (
                   <>
                     <p>You can return to watch or take a seat at any time.</p>
                     <button className="secondary" onClick={() => submit({ type: "leave" })}>
                       Stop watching
                     </button>
                   </>
-                ) : s.me === s.host ? (
+                ) : table.me === table.host ? (
                   <>
                     <p>
                       Closing ends the game for everyone. Download your stats first if you want a

@@ -3,7 +3,7 @@ import { type SendFn } from "./types.ts"
 import { Send } from "lucide-react"
 import { useState, useRef, useEffect } from "react"
 
-export function HistoryPanel({ s }: { s: State }) {
+export function HistoryPanel({ table }: { table: State }) {
   const [which, show] = useState(0)
   return (
     <>
@@ -15,8 +15,10 @@ export function HistoryPanel({ s }: { s: State }) {
         ))}
       </div>
       <div className="events">
-        {[s.log, s.history, s.ledger][which].length ? (
-          [s.log, s.history, s.ledger][which].map((event, i) => <div key={i}>{event}</div>)
+        {[table.log, table.history, table.ledger][which].length ? (
+          [table.log, table.history, table.ledger][which].map((event, i) => (
+            <div key={i}>{event}</div>
+          ))
         ) : (
           <p>No entries yet.</p>
         )}
@@ -25,19 +27,19 @@ export function HistoryPanel({ s }: { s: State }) {
   )
 }
 
-export function Chat({ s, send }: { s: State; send: SendFn }) {
+export function Chat({ table, send }: { table: State; send: SendFn }) {
   const [msg, write] = useState(""),
     messages = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (messages.current) messages.current.scrollTop = messages.current.scrollHeight
-  }, [s.chat.at(-1)?.at])
+  }, [table.chat.at(-1)?.at])
   return (
     <>
       <div className="events" ref={messages}>
-        {s.chat.length ? (
-          s.chat.map((m, i) => (
+        {table.chat.length ? (
+          table.chat.map((message, i) => (
             <div key={i}>
-              <b>{m.name}</b> &nbsp; {m.text}
+              <b>{message.name}</b> &nbsp; {message.text}
             </div>
           ))
         ) : (
@@ -45,23 +47,23 @@ export function Chat({ s, send }: { s: State; send: SendFn }) {
         )}
       </div>
       <div className="seatpick">
-        {["👍", "🔥", "😂", "👏", "😮", "🫡"].map((t) => (
-          <button key={t} onClick={() => send({ type: "chat", text: t })}>
-            {t}
+        {["👍", "🔥", "😂", "👏", "😮", "🫡"].map((emoji) => (
+          <button key={emoji} onClick={() => send({ type: "chat", text: emoji })}>
+            {emoji}
           </button>
         ))}
       </div>
       <form
         className="row"
-        onSubmit={async (e) => {
-          e.preventDefault()
+        onSubmit={async (event) => {
+          event.preventDefault()
           if (msg.trim() && (await send({ type: "chat", text: msg }))) write("")
         }}
       >
         <input
           maxLength={240}
           value={msg}
-          onChange={(e) => write(e.target.value)}
+          onChange={(event) => write(event.target.value)}
           placeholder="Message the table"
           aria-label="Chat message"
         />

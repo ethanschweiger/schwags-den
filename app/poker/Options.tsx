@@ -16,7 +16,7 @@ function Toggle({
   children,
 }: {
   on: boolean
-  change: (v: boolean) => void
+  change: (enabled: boolean) => void
   children: ReactNode
 }) {
   return (
@@ -35,15 +35,15 @@ function Toggle({
 
 function NumberBox({
   label,
-  n,
+  amount,
   set,
   decimal = false,
   min = 1,
   max = 100,
 }: {
   label: string
-  n: number
-  set: (n: number) => void
+  amount: number
+  set: (amount: number) => void
   decimal?: boolean
   min?: number
   max?: number
@@ -59,8 +59,10 @@ function NumberBox({
           min={decimal ? min / 100 : min}
           max={decimal ? 100000000 : max}
           required
-          defaultValue={decimal ? value(n) : n}
-          onChange={(e) => set(decimal ? cents(e.target.value) : Number(e.target.value))}
+          defaultValue={decimal ? value(amount) : amount}
+          onChange={(event) =>
+            set(decimal ? cents(event.target.value) : Number(event.target.value))
+          }
         />
       </div>
     </label>
@@ -68,16 +70,16 @@ function NumberBox({
 }
 
 export function Options({
-  c,
+  config,
   update,
   full = false,
 }: {
-  c: Config
-  update: (c: Config) => void
+  config: Config
+  update: (config: Config) => void
   full?: boolean
 }) {
   const [more, expand] = useState(full)
-  const set = (patch: Partial<Config>) => update({ ...c, ...patch })
+  const set = (patch: Partial<Config>) => update({ ...config, ...patch })
   return (
     <>
       <div>
@@ -85,27 +87,33 @@ export function Options({
           Game type{" "}
           <small>
             <UsersRound />
-            {capacity(c)} max
+            {capacity(config)} max
           </small>
         </div>
         <div className="games">
-          {games.map((g) => (
+          {games.map((game) => (
             <button
               type="button"
-              key={g}
-              aria-pressed={c.game === g}
+              key={game}
+              aria-pressed={config.game === game}
               onClick={() =>
-                set({ game: g, mix: c.mix.length && !c.mix.includes(g) ? [...c.mix, g] : c.mix })
+                set({
+                  game: game,
+                  mix:
+                    config.mix.length && !config.mix.includes(game)
+                      ? [...config.mix, game]
+                      : config.mix,
+                })
               }
             >
-              {g}
+              {game}
             </button>
           ))}
         </div>
       </div>
       <div className="two">
-        <NumberBox label="Small blind" decimal n={c.sb} set={(sb) => set({ sb })} />
-        <NumberBox label="Big blind" decimal n={c.bb} set={(bb) => set({ bb })} />
+        <NumberBox label="Small blind" decimal amount={config.sb} set={(sb) => set({ sb })} />
+        <NumberBox label="Big blind" decimal amount={config.bb} set={(bb) => set({ bb })} />
       </div>
       {!full && (
         <button
@@ -121,83 +129,87 @@ export function Options({
       )}
       {more && (
         <div className="details">
-          <Toggle on={!!c.timer} change={(v) => set({ timer: v ? 30 : 0 })}>
+          <Toggle on={!!config.timer} change={(enabled) => set({ timer: enabled ? 30 : 0 })}>
             <Timer />
             Turn timer
           </Toggle>
-          {!!c.timer && (
+          {!!config.timer && (
             <>
               <NumberBox
                 label="Seconds per turn"
                 min={5}
                 max={600}
-                n={c.timer}
+                amount={config.timer}
                 set={(timer) => set({ timer })}
               />
               <small>Pauses for the host when time runs out.</small>
             </>
           )}
           <Toggle
-            on={!!c.mix.length}
-            change={(v) => set({ mix: v ? [c.game, games[c.game === games[0] ? 1 : 0]] : [] })}
+            on={!!config.mix.length}
+            change={(enabled) =>
+              set({ mix: enabled ? [config.game, games[config.game === games[0] ? 1 : 0]] : [] })
+            }
           >
             <Repeat2 />
             Game rotation
           </Toggle>
-          {!!c.mix.length && (
+          {!!config.mix.length && (
             <>
               <div className="games">
-                {games.map((g) => (
+                {games.map((game) => (
                   <button
                     type="button"
-                    key={g}
-                    aria-pressed={c.mix.includes(g)}
+                    key={game}
+                    aria-pressed={config.mix.includes(game)}
                     onClick={() => {
-                      if (g !== c.game)
+                      if (game !== config.game)
                         set({
-                          mix: c.mix.includes(g) ? c.mix.filter((x) => x !== g) : [...c.mix, g],
+                          mix: config.mix.includes(game)
+                            ? config.mix.filter((option) => option !== game)
+                            : [...config.mix, game],
                         })
                     }}
                   >
-                    {g}
+                    {game}
                   </button>
                 ))}
               </div>
-              <small>{c.mix.join(" → ")}</small>
-              <Toggle on={c.orbit} change={(orbit) => set({ orbit })}>
+              <small>{config.mix.join(" → ")}</small>
+              <Toggle on={config.orbit} change={(orbit) => set({ orbit })}>
                 Count dealer orbits
               </Toggle>
               <NumberBox
-                label={c.orbit ? "Orbits per game" : "Hands per game"}
-                n={c.every}
+                label={config.orbit ? "Orbits per game" : "Hands per game"}
+                amount={config.every}
                 set={(every) => set({ every })}
               />
             </>
           )}
-          <Toggle on={c.bomb} change={(bomb) => set({ bomb })}>
+          <Toggle on={config.bomb} change={(bomb) => set({ bomb })}>
             <Bomb />
             Bomb pot next hand
           </Toggle>
-          <Toggle on={!!c.bombEvery} change={(v) => set({ bombEvery: v ? 5 : 0 })}>
+          <Toggle on={!!config.bombEvery} change={(enabled) => set({ bombEvery: enabled ? 5 : 0 })}>
             <Repeat2 />
             Recurring bomb pots
           </Toggle>
-          {!!c.bombEvery && (
+          {!!config.bombEvery && (
             <NumberBox
               label="Every N hands"
-              n={c.bombEvery}
+              amount={config.bombEvery}
               set={(bombEvery) => set({ bombEvery })}
             />
           )}
-          {(c.bomb || !!c.bombEvery) && (
+          {(config.bomb || !!config.bombEvery) && (
             <>
               <NumberBox
                 label="Bomb ante per player"
                 decimal
-                n={c.ante}
+                amount={config.ante}
                 set={(ante) => set({ ante })}
               />
-              <Toggle on={c.double} change={(double) => set({ double })}>
+              <Toggle on={config.double} change={(double) => set({ double })}>
                 Double board
               </Toggle>
             </>
@@ -205,60 +217,68 @@ export function Options({
           <label>
             Bomb pot game
             <select
-              value={c.bombGame}
-              onChange={(e) => set({ bombGame: e.target.value as Game | "" })}
+              value={config.bombGame}
+              onChange={(event) => set({ bombGame: event.target.value as Game | "" })}
             >
               <option value="">Current game</option>
-              {games.map((g) => (
-                <option key={g}>{g}</option>
+              {games.map((game) => (
+                <option key={game}>{game}</option>
               ))}
             </select>
           </label>
-          <Toggle on={c.rabbit} change={(rabbit) => set({ rabbit })}>
+          <Toggle on={config.rabbit} change={(rabbit) => set({ rabbit })}>
             Rabbit hunting
           </Toggle>
-          {c.rabbit && (
+          {config.rabbit && (
             <small>
               After an early fold, show the remaining board cards automatically and save them in
               hand history.
             </small>
           )}
-          <Toggle on={!!c.seven} change={(v) => set({ seven: v ? 2 * c.bb : 0 })}>
+          <Toggle
+            on={!!config.seven}
+            change={(enabled) => set({ seven: enabled ? 2 * config.bb : 0 })}
+          >
             7–2 offsuit · Hold’em
           </Toggle>
-          {!!c.seven && (
+          {!!config.seven && (
             <NumberBox
               label="Bounty from each player"
-              n={c.seven}
+              amount={config.seven}
               decimal
               set={(seven) => set({ seven })}
             />
           )}
-          <Toggle on={!!c.stand} change={(v) => set({ stand: v ? 2 * c.bb : 0 })}>
+          <Toggle
+            on={!!config.stand}
+            change={(enabled) => set({ stand: enabled ? 2 * config.bb : 0 })}
+          >
             Stand Up
           </Toggle>
-          {!!c.stand && (
+          {!!config.stand && (
             <NumberBox
               label="Bounty per seated winner"
-              n={c.stand}
+              amount={config.stand}
               decimal
               set={(stand) => set({ stand })}
             />
           )}
-          <Toggle on={c.straddle} change={(straddle) => set({ straddle })}>
+          <Toggle on={config.straddle} change={(straddle) => set({ straddle })}>
             UTG straddle · 2 BB with 3+ players
           </Toggle>
           <Toggle
-            on={!!c.forced}
-            change={(v) => set({ forced: v ? Math.max(1, Math.round(c.bb / 5)) : 0 })}
+            on={!!config.forced}
+            change={(enabled) =>
+              set({ forced: enabled ? Math.max(1, Math.round(config.bb / 5)) : 0 })
+            }
           >
             Regular ante
           </Toggle>
-          {!!c.forced && (
+          {!!config.forced && (
             <NumberBox
               label="Ante per player"
               decimal
-              n={c.forced}
+              amount={config.forced}
               set={(forced) => set({ forced })}
             />
           )}

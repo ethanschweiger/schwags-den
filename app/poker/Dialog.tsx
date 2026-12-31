@@ -27,19 +27,19 @@ export function Modal({
   close: () => void
   children: ReactNode
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    const d = dialog.current!
-    d.showModal()
-    return () => d.close()
+    const dialog = dialogRef.current!
+    dialog.showModal()
+    return () => dialog.close()
   }, [])
   return (
     <dialog
-      ref={dialog}
+      ref={dialogRef}
       aria-label={title[name]}
       onCancel={close}
-      onClick={(e) => {
-        if (e.target === dialog.current) close()
+      onClick={(event) => {
+        if (event.target === dialogRef.current) close()
       }}
     >
       <div className={"modal " + name}>

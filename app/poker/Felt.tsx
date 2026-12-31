@@ -71,43 +71,44 @@ const placements: Record<number, number[][]> = {
 }
 
 export function Countdown({ end, offset }: { end: number; offset: number }) {
-  const [t, set] = useState(Date.now())
+  const [now, set] = useState(Date.now())
   useEffect(() => {
     const id = setInterval(() => set(Date.now()), 250)
     return () => clearInterval(id)
   }, [])
-  return <span className="clock">{Math.max(0, Math.ceil((end - t - offset) / 1000))}s</span>
+  return <span className="clock">{Math.max(0, Math.ceil((end - now - offset) / 1000))}s</span>
 }
 
 export function Felt({
-  s,
+  table,
   open,
   send,
   offset,
   busy,
   watchName,
 }: {
-  s: State
-  open: (p: Panel) => void
+  table: State
+  open: (panel: Panel) => void
   send: SendFn
   offset: number
   busy: boolean
   watchName: string
 }) {
-  const h = s.hand
-  const seated = s.players.filter((p) => !p.gone)
-  const inHand = h?.seats.map((t) => s.players.find((p) => p.id === t.id)!) ?? []
+  const hand = table.hand
+  const seated = table.players.filter((player) => !player.gone)
+  const inHand =
+    hand?.seats.map((seat) => table.players.find((player) => player.id === seat.id)!) ?? []
   // Watchers see all physical chairs, including anyone waiting for the next deal.
-  const atTable = s.spectator || !h || !inHand.some((p) => p.id === s.me)
+  const atTable = table.spectator || !hand || !inHand.some((player) => player.id === table.me)
   const ring = atTable ? seated : inHand
-  const mine = ring.find((p) => p.id === s.me)
+  const mine = ring.find((player) => player.id === table.me)
   const coords =
     placements[
       atTable
         ? Math.max(
-            capacity(s.next),
-            ...ring.map((p) => p.position + 1),
-            ...(h?.phase !== "done" ? inHand.map((p) => p.position + 1) : []),
+            capacity(table.next),
+            ...ring.map((player) => player.position + 1),
+            ...(hand?.phase !== "done" ? inHand.map((player) => player.position + 1) : []),
           )
         : ring.length
     ]
@@ -115,42 +116,42 @@ export function Felt({
     ? (mine?.position ?? 0)
     : Math.max(
         0,
-        ring.findIndex((p) => p.id === s.me),
+        ring.findIndex((player) => player.id === table.me),
       )
   const positions = coords.map((_, j) => (first + j) % coords.length)
   const group = positions.map((pos) =>
     atTable
-      ? (seated.find((p) => p.position === pos) ??
-        (h?.phase !== "done" ? inHand.find((p) => p.position === pos) : undefined))
+      ? (seated.find((player) => player.position === pos) ??
+        (hand?.phase !== "done" ? inHand.find((player) => player.position === pos) : undefined))
       : inHand[pos],
   )
   const [animate, set] = useState(0),
-    prev = useRef(h?.phase)
+    prev = useRef(hand?.phase)
   useEffect(() => {
-    if (h?.phase === "done" && prev.current !== "done") set(h.num)
-    prev.current = h?.phase
-  }, [h?.phase, h?.num])
+    if (hand?.phase === "done" && prev.current !== "done") set(hand.num)
+    prev.current = hand?.phase
+  }, [hand?.phase, hand?.num])
   return (
     <div className="stage">
       <div className="felt">
         <div className="center">
-          {!h ? (
+          {!hand ? (
             <>
               <Spade className="watermark" fill="currentColor" />
               <h2>
-                {s.funded >= 2
+                {table.funded >= 2
                   ? "Ready to deal"
-                  : seated.length === 1 && !s.spectator
+                  : seated.length === 1 && !table.spectator
                     ? "Invite your friends"
                     : "Waiting for stacks"}
               </h2>
-              {s.spectator ? (
+              {table.spectator ? (
                 <span className="openCount">
-                  {s.openPositions.length === 0
+                  {table.openPositions.length === 0
                     ? "Table full"
-                    : s.openPositions.length === 1
+                    : table.openPositions.length === 1
                       ? "1 open seat"
-                      : s.openPositions.length + " open seats"}
+                      : table.openPositions.length + " open seats"}
                 </span>
               ) : (
                 <button className="secondary" onClick={() => open("invite")}>
@@ -163,19 +164,19 @@ export function Felt({
             <>
               <div className="pot">
                 <Coins />
-                {h.phase === "done" ? "Total pot" : "Pot"} <b>{money(h.pot)}</b>
-                {h.rabbit && <span className="rabbitLabel">Rabbit hunt</span>}
+                {hand.phase === "done" ? "Total pot" : "Pot"} <b>{money(hand.pot)}</b>
+                {hand.rabbit && <span className="rabbitLabel">Rabbit hunt</span>}
               </div>
-              <div className={"boards b" + h.boards.length}>
-                {h.boards.map((board, j) => (
+              <div className={"boards b" + hand.boards.length}>
+                {hand.boards.map((board, j) => (
                   <div key={j} className="board">
-                    {h.boards.length > 1 && <small>{j + 1}</small>}
+                    {hand.boards.length > 1 && <small>{j + 1}</small>}
                     {Array.from({ length: 5 }, (_, k) =>
-                      h.rabbit && k >= [0, 3, 4, 5][h.street] ? (
+                      hand.rabbit && k >= [0, 3, 4, 5][hand.street] ? (
                         <span
                           className="rabbitCard"
-                          style={{ animationDelay: rabbitDelay(h.street, k) + "ms" }}
-                          key={h.num + "-" + k}
+                          style={{ animationDelay: rabbitDelay(hand.street, k) + "ms" }}
+                          key={hand.num + "-" + k}
                           title="Rabbit hunt · not in play"
                         >
                           <Card id={board[k]} />
@@ -187,32 +188,33 @@ export function Felt({
                   </div>
                 ))}
               </div>
-              {h.phase === "done" ? (
+              {hand.phase === "done" ? (
                 <div className="results">
-                  {h.seats
-                    .filter((t) => t.prize > 0)
-                    .map((t) => (
-                      <span key={t.id}>
-                        {s.players.find((p) => p.id === t.id)?.name} +{money(t.prize)}
+                  {hand.seats
+                    .filter((seat) => seat.prize > 0)
+                    .map((seat) => (
+                      <span key={seat.id}>
+                        {table.players.find((player) => player.id === seat.id)?.name} +
+                        {money(seat.prize)}
                       </span>
                     ))}
                 </div>
               ) : (
                 <small>
-                  {h.bomb ? (h.opts.double ? "Double-board bomb · " : "Bomb pot · ") : ""}
-                  {roundNames[h.street]}
+                  {hand.bomb ? (hand.opts.double ? "Double-board bomb · " : "Bomb pot · ") : ""}
+                  {roundNames[hand.street]}
                 </small>
               )}
             </>
           )}
         </div>
         {coords.map(([x, y], j) => {
-          const p = group[j],
-            t = h?.seats.find((t) => t.id === p?.id)
+          const player = group[j],
+            seat = hand?.seats.find((seat) => seat.id === player?.id)
           const style = { left: x + "%", top: y + "%" }
           const position = positions[j]
-          if (!p && !s.openPositions.includes(position)) return null
-          if (!p && s.spectator)
+          if (!player && !table.openPositions.includes(position)) return null
+          if (!player && table.spectator)
             return (
               <button
                 key={"chair-" + position}
@@ -227,7 +229,7 @@ export function Felt({
                 <span>Sit</span>
               </button>
             )
-          if (!p)
+          if (!player)
             return (
               <button
                 className="vacant"
@@ -243,58 +245,58 @@ export function Felt({
             <div
               className={
                 "seat " +
-                (h?.actor === p.id && !s.pause ? "current " : "") +
-                (t?.fold ? "folded " : "") +
-                (p.id === s.me ? "mine" : "")
+                (hand?.actor === player.id && !table.pause ? "current " : "") +
+                (seat?.fold ? "folded " : "") +
+                (player.id === table.me ? "mine" : "")
               }
-              key={p.id}
+              key={player.id}
               style={style}
             >
-              {t && p.id !== s.me && (
+              {seat && player.id !== table.me && (
                 <div className="others">
-                  {t.cards.map((c, k) => (
-                    <Card key={k} id={c} />
+                  {seat.cards.map((card, k) => (
+                    <Card key={k} id={card} />
                   ))}
                 </div>
               )}
               <button className="identity" onClick={() => open("players")}>
-                <Avatar p={p} />
+                <Avatar player={player} />
                 <div className="info">
                   <strong>
-                    {s.host === p.id && <Crown />}
-                    {s.standing.includes(p.id) && <Hand />}
-                    <span title={p.name}>{p.id === s.me ? "You" : p.name}</span>
+                    {table.host === player.id && <Crown />}
+                    {table.standing.includes(player.id) && <Hand />}
+                    <span title={player.name}>{player.id === table.me ? "You" : player.name}</span>
                   </strong>
                   <span>
-                    {p.gone
+                    {player.gone
                       ? "Left"
-                      : p.sit && (!h || h.phase === "done")
+                      : player.sit && (!hand || hand.phase === "done")
                         ? "Sitting out"
-                        : p.stack
-                          ? money(p.stack)
-                          : t && !t.fold && h?.phase !== "done"
+                        : player.stack
+                          ? money(player.stack)
+                          : seat && !seat.fold && hand?.phase !== "done"
                             ? "All-in"
                             : "0"}
                   </span>
                 </div>
-                {h && p.id === s.button && <b className="dealer">D</b>}
+                {hand && player.id === table.button && <b className="dealer">D</b>}
               </button>
-              {h?.actor === p.id && !s.pause ? (
+              {hand?.actor === player.id && !table.pause ? (
                 <span className="turnflag" role="status">
-                  {p.id === s.me ? "Your turn" : "To act"}
-                  {!!h.until && <Countdown end={h.until} offset={offset} />}
+                  {player.id === table.me ? "Your turn" : "To act"}
+                  {!!hand.until && <Countdown end={hand.until} offset={offset} />}
                 </span>
-              ) : t && h?.phase !== "done" && t.label ? (
-                <span className="tag">{t.label}</span>
+              ) : seat && hand?.phase !== "done" && seat.label ? (
+                <span className="tag">{seat.label}</span>
               ) : null}
             </div>
           )
         })}
-        {animate === h?.num &&
-          group.map((p, j) =>
-            !p || !h.seats.find((t) => t.id === p.id)?.prize ? null : (
+        {animate === hand?.num &&
+          group.map((player, j) =>
+            !player || !hand.seats.find((seat) => seat.id === player.id)?.prize ? null : (
               <span
-                key={p.id}
+                key={player.id}
                 className="flight"
                 style={
                   { "--toX": coords[j][0] + "%", "--toY": coords[j][1] + "%" } as CSSProperties
