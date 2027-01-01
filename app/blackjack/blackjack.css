@@ -1,30 +1,192 @@
-.bj{min-height:100dvh;background:radial-gradient(ellipse at 50% 40%,#1e3543,#111427 74%)}
-.bj header{height:78px;border-bottom:1px solid #ffffff18}
-.bj h1{font-size:clamp(1.7rem,3.2vw,2.5rem);letter-spacing:-.05em}
-.bjMain{width:min(1190px,93%);margin:24px auto 0;padding-bottom:30px}
-.bjFelt{margin:22px 0 20px;background:radial-gradient(ellipse at 50% 24%,#206d60,#114239);border:3px solid #dab790;box-shadow:0 0 0 7px #10182a,inset 0 0 0 6px #0c292b,inset 0 0 62px #0617217a;border-radius:65px;padding:24px 3% 32px;min-height:430px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
-.bjHouse,.bjRules{text-align:center}
-.bjHouse strong,.bjCards,.bjPanel,.bjPlayers{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap}
-.bjHouse strong{font-size:1.1rem;color:#ffebc8}
-.bjRules{padding:13px 0;color:#d2e5df;font-size:.93rem;border-top:1px solid #d5eae533;border-bottom:1px solid #d5eae533}
-.bjRules h2{color:#fff}
-.bjPlayers{align-items:stretch}
-.bjSeat{flex:1 1 165px;max-width:324px;border-radius:16px;border:1px solid #ffffff40;background:#091b29bb;padding:14px 12px;text-align:center;overflow-wrap:anywhere}
-.bjSeat.acting{outline:3px solid var(--lime);background:#142932}
-.bjSeat>.row{gap:6px;font-size:.94rem}.bjSeat>.row span{color:var(--lime)}
-.bjSeat small,.bjEmpty{color:#cae3dc;margin:18px auto}
-.bjCards{gap:5px;margin:10px 0}
-.bjCards .card{width:64px;font-size:1.6rem}
-.bjCards>b{font-size:1.1rem;min-width:34px;background:#071a2499;border-radius:9px;padding:3px}
-.bjHand .card{width:48px;font-size:1.18rem}
-.bjHand .bjCards:has(.card:nth-child(4)) .card:not(:first-child){margin-left:-20px}
-.bjHand span{font-size:.88rem}.bjHand.active .bjCards>b{background:var(--lime);color:#121629}
-.bjPanel{border:1px solid #363e58;background:#1b2037;border-radius:19px;padding:20px;min-height:98px;gap:14px}
-.bjPanel label{display:flex;align-items:center;gap:10px;white-space:nowrap}
-.bjPanel input{background:#101428;padding:11px;border:1px solid #47506e;border-radius:10px;max-width:185px}
-.bjPanel input[type=number]{width:105px}
-.bjPanel button{min-height:48px}
-.bjChip{width:48px;height:48px;padding:0;border:4px dashed #dedaff;border-radius:50%;background:#785caf;box-shadow:0 3px 0 #433662}
-.bjChip:nth-child(odd){background:#187266}
-.bjNotes{text-align:center;font-size:.87rem;margin-top:15px}
-@media(max-width:760px){.bj header{height:auto;padding:12px;flex-wrap:wrap;gap:12px}.bj header button{padding:0 8px}.bjFelt{border-radius:32px;padding:20px 14px}.bjSeat{flex-basis:145px}.bjPanel{gap:9px;padding:14px}.bj .logo{font-size:1.16rem}.bj .logo img{width:23px;height:23px}}
+.bj {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 50% 40%, #1e3543, #111427 74%);
+}
+.bj header {
+  height: 78px;
+  border-bottom: 1px solid #ffffff18;
+}
+.bj h1 {
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  letter-spacing: -0.05em;
+}
+.bjMain {
+  width: min(1190px, 93%);
+  margin: 24px auto 0;
+  padding-bottom: 30px;
+}
+.bjFelt {
+  margin: 22px 0 20px;
+  background: radial-gradient(ellipse at 50% 24%, #206d60, #114239);
+  border: 3px solid #dab790;
+  box-shadow:
+    0 0 0 7px #10182a,
+    inset 0 0 0 6px #0c292b,
+    inset 0 0 62px #0617217a;
+  border-radius: 65px;
+  padding: 24px 3% 32px;
+  min-height: 430px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+.bjHouse,
+.bjRules {
+  text-align: center;
+}
+.bjHouse strong,
+.bjCards,
+.bjPanel,
+.bjPlayers {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bjHouse strong {
+  font-size: 1.1rem;
+  color: #ffebc8;
+}
+.bjRules {
+  padding: 13px 0;
+  color: #d2e5df;
+  font-size: 0.93rem;
+  border-top: 1px solid #d5eae533;
+  border-bottom: 1px solid #d5eae533;
+}
+.bjRules h2 {
+  color: #fff;
+}
+.bjPlayers {
+  align-items: stretch;
+}
+.bjSeat {
+  flex: 1 1 165px;
+  max-width: 324px;
+  border-radius: 16px;
+  border: 1px solid #ffffff40;
+  background: #091b29bb;
+  padding: 14px 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.bjSeat.acting {
+  outline: 3px solid var(--lime);
+  background: #142932;
+}
+.bjSeat > .row {
+  gap: 6px;
+  font-size: 0.94rem;
+}
+.bjSeat > .row span {
+  color: var(--lime);
+}
+.bjSeat small,
+.bjEmpty {
+  color: #cae3dc;
+  margin: 18px auto;
+}
+.bjCards {
+  gap: 5px;
+  margin: 10px 0;
+}
+.bjCards .card {
+  width: 64px;
+  font-size: 1.6rem;
+}
+.bjCards > b {
+  font-size: 1.1rem;
+  min-width: 34px;
+  background: #071a2499;
+  border-radius: 9px;
+  padding: 3px;
+}
+.bjHand .card {
+  width: 48px;
+  font-size: 1.18rem;
+}
+.bjHand .bjCards:has(.card:nth-child(4)) .card:not(:first-child) {
+  margin-left: -20px;
+}
+.bjHand span {
+  font-size: 0.88rem;
+}
+.bjHand.active .bjCards > b {
+  background: var(--lime);
+  color: #121629;
+}
+.bjPanel {
+  border: 1px solid #363e58;
+  background: #1b2037;
+  border-radius: 19px;
+  padding: 20px;
+  min-height: 98px;
+  gap: 14px;
+}
+.bjPanel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.bjPanel input {
+  background: #101428;
+  padding: 11px;
+  border: 1px solid #47506e;
+  border-radius: 10px;
+  max-width: 185px;
+}
+.bjPanel input[type="number"] {
+  width: 105px;
+}
+.bjPanel button {
+  min-height: 48px;
+}
+.bjChip {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 4px dashed #dedaff;
+  border-radius: 50%;
+  background: #785caf;
+  box-shadow: 0 3px 0 #433662;
+}
+.bjChip:nth-child(odd) {
+  background: #187266;
+}
+.bjNotes {
+  text-align: center;
+  font-size: 0.87rem;
+  margin-top: 15px;
+}
+@media (max-width: 760px) {
+  .bj header {
+    height: auto;
+    padding: 12px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .bj header button {
+    padding: 0 8px;
+  }
+  .bjFelt {
+    border-radius: 32px;
+    padding: 20px 14px;
+  }
+  .bjSeat {
+    flex-basis: 145px;
+  }
+  .bjPanel {
+    gap: 9px;
+    padding: 14px;
+  }
+  .bj .logo {
+    font-size: 1.16rem;
+  }
+  .bj .logo img {
+    width: 23px;
+    height: 23px;
+  }
+}
