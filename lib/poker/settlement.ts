@@ -1,5 +1,6 @@
+import { drawValue } from "./draw.ts"
 import { best } from "../cards.ts"
-import { money } from "../shared.ts"
+import { money, drawGame } from "../shared.ts"
 import { type Hand, type Seat, check, type Room, log, get, finishPending, funded } from "./model.ts"
 import { sideGames } from "./side-games.ts"
 
@@ -66,7 +67,15 @@ function showdown(hand: Hand, parts: ReturnType<typeof pots>, scores: Map<Seat, 
 
 export function rabbitHunt(room: Room) {
   const hand = room.hand
-  if (!hand || !room.next.rabbit || hand.phase !== "done" || hand.street >= 3 || hand.rabbit) return
+  if (
+    !hand ||
+    drawGame(hand.options.game) ||
+    !room.next.rabbit ||
+    hand.phase !== "done" ||
+    hand.street >= 3 ||
+    hand.rabbit
+  )
+    return
   const start = hand.boards[0].length
   const count = hand.boards.length
   if (hand.deck.length < (5 - start) * count) return
@@ -100,9 +109,13 @@ export function rabbitHunt(room: Room) {
 export function settle(room: Room) {
   const hand = room.hand!
   const live = hand.seats.filter((seat) => !seat.fold)
-  const scores = hand.boards.map(
-    (board) => new Map(live.map((seat) => [seat, live.length > 1 ? best(seat.cards, board) : 0])),
-  )
+  const isDraw = drawGame(hand.options.game)
+  const scores = isDraw
+    ? [new Map(live.map((seat) => [seat, drawValue(hand.options.game, seat.cards).score]))]
+    : hand.boards.map(
+        (board) =>
+          new Map(live.map((seat) => [seat, live.length > 1 ? best(seat.cards, board) : 0])),
+      )
   const parts = pots(hand)
   for (const [idx, { total, eligible, refund }] of parts.entries()) {
     if (refund) {
@@ -135,6 +148,14 @@ export function settle(room: Room) {
     }
   }
   showdown(hand, parts, scores)
+  if (isDraw) {
+    for (const seat of live) {
+      if (seat.shown.every(Boolean) && seat.prize)
+        hand.summary.push(
+          get(room, seat).name + " · " + drawValue(hand.options.game, seat.cards).description,
+        )
+    }
+  }
   for (const seat of hand.seats) {
     const player = get(room, seat)
     player.stack += seat.prize + seat.refund
@@ -169,7 +190,7 @@ export function settle(room: Room) {
       " · " +
       hand.options.game +
       " · " +
-      hand.boards.map(face).join(" / ") +
+      (isDraw ? hand.street + " draws" : hand.boards.map(face).join(" / ")) +
       "\n" +
       hand.seats
         .map(

@@ -18,6 +18,22 @@ export function shuffle() {
 // Category followed by five base-15 digits in tie-break order.
 export const unit = 15 ** 5
 export function score(hand: number[]) {
+  return scoreFive(hand, true)
+}
+
+// A-2-3-4-5 is ace high in deuce-to-seven. All other categories and
+// kickers use the same ordering as high poker, with the lowest score winning.
+export function deuceToSeven(hand: number[]) {
+  const total = scoreFive(hand, false)
+  const ranks = hand
+    .map((card) => card % 13)
+    .sort((a, b) => b - a)
+    .map((rank) => "23456789TJQKA"[rank])
+    .join("-")
+  return { score: -total, description: total < unit ? "Low · " + ranks : describeScore(total) }
+}
+
+function scoreFive(hand: number[], wheel: boolean) {
   const ranks = hand.map((card) => (card % 13) + 2).sort((a, b) => b - a)
   const flush = hand.every((card) => Math.floor(card / 13) === Math.floor(hand[0] / 13))
   const freq = Array(15).fill(0)
@@ -27,7 +43,7 @@ export function score(hand: number[]) {
     distinct.length === 5
       ? ranks[0] - ranks[4] === 4
         ? ranks[0]
-        : ranks[0] === 14 && ranks[1] === 5
+        : wheel && ranks[0] === 14 && ranks[1] === 5
           ? 5
           : 0
       : 0
@@ -95,8 +111,11 @@ export function describe(hole: number[], board: number[]) {
       (hole.length > 2 ? " · starting cards" : "")
     )
   }
-  const total = best(hole, board),
-    type = Math.floor(total / unit)
+  return describeScore(best(hole, board))
+}
+
+function describeScore(total: number) {
+  const type = Math.floor(total / unit)
   const primaryRank = Math.floor(total / 15 ** 4) % 15,
     secondaryRank = Math.floor(total / 15 ** 3) % 15,
     high = total % 15

@@ -26,6 +26,8 @@ The JSON command still includes a 64-character hexadecimal `key`. Send credentia
 4. After a successful write, the handler emits an internal [update](../worker/events.ts). The object builds a separate view for each subscribed connection. A successful socket command gets an `{id, status, body}` reply. Other connections receive `{event, body}` pushes for state or reset. Internal updates contain private state and must never be sent directly.
 5. A reconnect requests the current view using the saved seat key. The client checks for an interrupted join before falling back to watching. It never replays a bet because a lost reply can follow a committed move.
 
+A private hand view includes `waiting` for a seat still due to act or draw. Its betting price uses the actual high bet and the seat’s remaining stack, including short blinds. The selection itself lives only in React state in the current tab. Once the player becomes the actor, the client checks the price against `legal`, waits 300 ms and sends one ordinary move with the current hand number and turn sequence. Any raise cancels an exact call, even if the stack cap stays the same. A pause, disconnect, changed hand, new round or lost eligibility clears the selection. No queued move is stored in D1 or replayed on reconnect.
+
 ## Concurrency and timers
 
 Each object queues HTTP commands, socket messages and alarms on one promise chain. This matters because a D1 await can otherwise let a later command finish first. A rejected task releases the queue for the next one.
@@ -79,6 +81,20 @@ Free-plan limits are shared across games. Check current pricing before a long se
 | [socket.mjs](../tests/socket.mjs) | The upgrade now includes only the public room code. Subscribe by watching that room and keep the reconnect and no-replay checks. |
 | [worker.mjs](../tests/worker.mjs) | Replace the game-name stub with a routing probe to verify the exact object selected, including the default blackjack exception. |
 
+## Game schedules
+
+The [shared planner](../lib/schedule.ts) drives the five-hand preview, the table strip and the next deal. Rotation advances on deal. During a hand the preview counts that hand toward the next bomb interval, since the completed count advances only at settlement. Changing the order or cadence restarts the rotation. Editing a bounty or the timer keeps the current position.
+
+A recurring bomb counts from the start of the session. A one-off bomb or skip clears on deal without changing the interval. Bombs follow the rotation unless a fixed game replaces that slot. The rotation continues either way. The planner applies double boards only when the resolved bomb game is Hold’em or Omaha. The hand stores that decision for settlement while the table keeps its double-board preference for later hands. The regular ante control has been retired. Saving game rules clears an older regular ante. Bomb pots keep their own amount per player.
+
+## Pot-limit draw games
+
+Select `Badugi` or `2–7 Triple Draw` as the game or as a rotation entry. Up to six players receive four or five private cards respectively. Ordinary hands start with blinds and pot-limit betting. For a bomb pot, each seat posts the configured amount up to its stack and goes directly to the first draw. Both paths use the same three draws and pot-limit betting after each draw. These hands have no boards, rabbit hunts or runouts.
+
+During `phase: "draw"` the actor submits `type: "draw"` with the current `num`, `seq` and an array of distinct zero-based card indices in `choices`. An empty array stands pat. Private reordering does not change these indices. Players with no chips left still draw. A departed player stands pat, as does a timed-out player if the host chooses to advance. A draw-game reveal also requires the current sequence so an old command cannot show a new card.
+
+The server keeps discarded cards out of views. Badugi recycles earlier rounds’ discards. Six-handed 2–7 can exhaust the stock within a single draw, so it can also use earlier players’ discards from that round if necessary. The private record of cards a seat discarded prevents dealing them back to that player. The public seat label shows the count or stand pat. Each player sees their own best hand. The Badugi evaluator tries all 15 subsets, maximizes the number of distinct ranks and suits, then compares ace-low ranks from high to low. 2–7 reverses five-card high scores with the ace-low straight disabled. Scores feed the same side-pot, split and showdown rules as the other games.
+
 ## Where to change poker rules
 
 Keep [engine.ts](../lib/engine.ts) as the entry point for callers. The modules below share plain data so tests can drive a hand without a Worker.
@@ -88,6 +104,7 @@ Keep [engine.ts](../lib/engine.ts) as the entry point for callers. The modules b
 | Room, player and hand types, validation, seats and ledger | [model.ts](../lib/poker/model.ts) |
 | Permissions, commands, pauses and timers | [commands.ts](../lib/poker/commands.ts) |
 | Deals, legal sizes, action order and runouts | [betting.ts](../lib/poker/betting.ts) |
+| Draw replacements and hand comparison | [draw.ts](../lib/poker/draw.ts), [badugi.ts](../lib/poker/badugi.ts), [cards.ts](../lib/cards.ts) |
 | Pots, refunds, showdown and hand history | [settlement.ts](../lib/poker/settlement.ts) |
 | 7–2 and Stand Up transfers | [side-games.ts](../lib/poker/side-games.ts) |
 | Player and spectator responses | [views.ts](../lib/poker/views.ts) |

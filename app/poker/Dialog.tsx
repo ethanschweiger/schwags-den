@@ -84,6 +84,24 @@ export function Help() {
         You get four, five or six cards. Use exactly two of them and three from the board. A pot
         raise equals calling, then raising by the pot after your call.
       </p>
+      <strong>Pot-limit Badugi</strong>
+      <p>
+        Start with four private cards. Bet before the first draw and after each of three draws. Tap
+        up to four cards to replace them, or stand pat to keep your hand. Draws start left of the
+        button. All-in players still draw.
+      </p>
+      <p>
+        Count the largest set of cards with different ranks and suits. Four beats three, three beats
+        two, and two beats one. For equal lengths, compare from the highest card down. Lower wins,
+        aces are low, and suits never break ties. A♠ 2♥ 3♦ 4♣ is the best hand.
+      </p>
+      <strong>Pot-limit 2–7 Triple Draw</strong>
+      <p>
+        You get five private cards. Bet before the first draw and after each of three draws. Stand
+        pat or tap up to five cards to replace them. All-in players still draw. The lowest hand
+        wins. Aces are always high, and pairs, straights and flushes count against you. The best
+        hand is 7-5-4-3-2 in mixed suits. A-5-4-3-2 is ace high.
+      </p>
       <strong>Actions & privacy</strong>
       <p>
         Check to pass, call to match, or fold to give up the pot. Raises are the total for the
@@ -92,11 +110,24 @@ export function Help() {
         or the first live seat after the dealer if checked through. Later beaten hands muck. All
         winners at showdown must show.
       </p>
+      <strong>Queue an action</strong>
+      <p>
+        While you wait, tap an action to queue it privately. Tap again to cancel or choose another
+        to switch. Check cancels if someone bets. Check/Fold checks for free and folds to a bet.
+        Fold stays queued through raises. Call cancels on any raise, even if you’re all-in for less.
+      </p>
+      <p>
+        For a draw, select cards and tap Queue draw, or queue Stand pat with no cards selected.
+        Changing your selection cancels the queue. Keep this tab connected. Queued actions clear on
+        a pause, disconnect or new round.
+      </p>
       <strong>Bomb pots & runouts</strong>
       <p>
-        Everyone posts the ante and starts on the flop. Double boards split the pot. When an all-in
-        closes betting before the river, the host chooses one or two runs. Odd chips go to the first
-        board, then clockwise from the button.
+        Everyone posts the bomb amount instead of blinds. Badugi and 2–7 go straight to the first
+        draw, with a pot-limit betting round after each of three draws. Hold’em and Omaha start on
+        the flop. Only these games can split the pot across two boards. When an all-in closes
+        betting before the river, the host chooses one or two runs. Odd chips go to the first board,
+        then clockwise from the button.
       </p>
       <strong>House rules</strong>
       <p>
@@ -104,7 +135,7 @@ export function Help() {
         each dealt player. In Stand Up, win a pot outright to sit. The last standing pays everyone
         else. Payments are limited by available chips. A departing participant resets that round.
       </p>
-      <strong>Hand rankings</strong>
+      <strong>Hold’em and Omaha hand rankings</strong>
       <p>
         Straight flush, four of a kind, full house, flush, straight, three of a kind, two pair,
         pair, high card.

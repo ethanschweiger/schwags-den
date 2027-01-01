@@ -1,5 +1,6 @@
-import { money, felts, decks } from "../shared.ts"
-import { deal, action, legal, run } from "./betting.ts"
+import { rotationChanged } from "../schedule.ts"
+import { drawGame, money, felts, decks } from "../shared.ts"
+import { deal, action, draw, legal, run } from "./betting.ts"
 import {
   type Room,
   log,
@@ -30,7 +31,7 @@ function pause(room: Room, why: string) {
 
 function resume(room: Room) {
   const hand = room.hand
-  if (hand?.phase === "play" && room.next.timer)
+  if ((hand?.phase === "play" || hand?.phase === "draw") && room.next.timer)
     hand.until = Date.now() + (room.remaining || room.next.timer * 1000)
   if (hand?.phase === "done" && funded(room).length >= 2)
     room.auto = Date.now() + (room.remaining || 5000)
@@ -63,7 +64,7 @@ export function tick(room: Room, key: string) {
     if (room.auto) room.auto = now + 5000
     return true
   }
-  if (hand?.until && hand.phase === "play" && now >= hand.until) {
+  if (hand?.until && (hand.phase === "play" || hand.phase === "draw") && now >= hand.until) {
     pause(room, "Turn expired")
     return true
   }
@@ -94,6 +95,11 @@ export function change(room: Room, request: Command) {
     if (funded(room).length < 2) room.auto = 0
     else if (!room.auto) room.auto = Date.now() + 5000
   }
+}
+
+function passTurn(room: Room) {
+  if (room.hand?.phase === "draw") draw(room, [])
+  else action(room, legal(room).call ? "fold" : "check", 0)
 }
 
 function command(room: Room, request: Command) {
@@ -139,27 +145,34 @@ function command(room: Room, request: Command) {
   }
   if (request.type === "rabbit") {
     check(
-      room.next.rabbit && hand?.phase === "done" && hand.street < 3 && request.num === hand.num,
+      room.next.rabbit &&
+        hand?.phase === "done" &&
+        !drawGame(hand.options.game) &&
+        hand.street < 3 &&
+        request.num === hand.num,
       "Rabbit hunt requires a hand that ended before the river.",
     )
     rabbitHunt(room)
     return
   }
-  if (request.type === "act") {
+  if (request.type === "act" || request.type === "draw") {
     check(!room.pause, "The table is paused.")
     check(
       hand &&
-        hand.phase === "play" &&
+        hand.phase === (request.type === "draw" ? "draw" : "play") &&
         hand.seats[hand.actor] === seat &&
         request.num === hand.num &&
         request.seq === hand.seq,
       "The turn has changed.",
     )
-    action(room, request.kind, request.target)
+    if (request.type === "draw") draw(room, request.choices)
+    else action(room, request.kind, request.target)
     return
   }
   if (request.type === "show" || request.type === "hide") {
     check(hand && seat && request.num === hand.num, "These cards aren’t in play.")
+    // A delayed reveal must never expose a replacement in the same slot.
+    if (drawGame(hand.options.game)) check(request.seq === hand.seq, "The draw has changed.")
     amount(request.index, -1, seat.cards.length - 1)
     const visible = request.type === "show"
     check(visible || !seat.locked, "Required reveals stay visible.")
@@ -200,7 +213,7 @@ function command(room: Room, request: Command) {
     log(room, target.name + (request.type === "leave" ? " left." : " was removed by the host."))
     if (hand && hand.actor >= 0 && hand.seats[hand.actor].id === target.id) {
       if (room.pause === "Turn expired") room.pause = ""
-      action(room, legal(room).call ? "fold" : "check", 0)
+      passTurn(room)
     }
     return
   }
@@ -238,18 +251,17 @@ function command(room: Room, request: Command) {
   }
   if (request.type === "config") {
     const opts = config(request.config)
-    if (
-      opts.orbit !== room.next.orbit ||
-      opts.game !== room.next.game ||
-      opts.every !== room.next.every ||
-      String(opts.mix) !== String(room.next.mix)
-    )
-      room.progress = 0
+    if (rotationChanged(room.next, opts)) room.progress = 0
     if (!opts.stand && !live) {
       room.entrants = []
       room.standing = []
     }
-    if (hand && hand.phase === "play" && !room.pause && room.next.timer !== opts.timer)
+    if (
+      hand &&
+      (hand.phase === "play" || hand.phase === "draw") &&
+      !room.pause &&
+      room.next.timer !== opts.timer
+    )
       hand.until = opts.timer ? Date.now() + opts.timer * 1000 : 0
     room.next = opts
     rabbitHunt(room)
@@ -266,7 +278,7 @@ function command(room: Room, request: Command) {
       hand && room.pause === "Turn expired" && hand.seq === request.seq && hand.num === request.num,
     )
     room.pause = ""
-    action(room, legal(room).call ? "fold" : "check", 0)
+    passTurn(room)
     return
   }
   if (request.type === "deal") {

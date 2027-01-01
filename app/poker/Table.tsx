@@ -1,7 +1,10 @@
+import { planHand, upcoming } from "../../lib/schedule.ts"
 import { type State } from "../../lib/engine.ts"
-import { bombHand, games, money } from "../../lib/shared.ts"
+import { bombHand, drawGame, games, money } from "../../lib/shared.ts"
 import { IdleWarning } from "../IdleWarning.tsx"
 import { Personal } from "../Personal.tsx"
+import { PreActions } from "./PreActions.tsx"
+import { useQueuedAction } from "./useQueuedAction.ts"
 import { Actions } from "./Actions.tsx"
 import { Countdown, Felt } from "./Felt.tsx"
 import { Logo } from "./Identity.tsx"
@@ -33,6 +36,8 @@ export function Table({
   send,
   open,
   busy,
+  online,
+  notify,
   offset,
   watchName,
 }: {
@@ -40,15 +45,25 @@ export function Table({
   send: SendFn
   open: (panel: Panel) => void
   busy: boolean
+  online: boolean
+  notify: (message: string) => void
   offset: number
   watchName: string
 }) {
   const host = table.me === table.host,
     me = table.players.find((player) => player.id === table.me)!,
     hand = table.hand
+  const cursor = upcoming(table)
+  const next = planHand(table.next, cursor)
+  const scheduled = bombHand({ ...table.next, bomb: false, skipBomb: false }, cursor.completed)
   const live = hand && hand.phase !== "done",
-    opts = live ? hand.opts : table.next
-  const onDeck = bombHand(table.next, table.completed)
+    opts = live ? hand.opts : { ...table.next, game: next.game }
+  const queue = useQueuedAction(table, online, busy, send, notify)
+  const drawing =
+    hand?.phase === "draw" &&
+    !table.pause &&
+    (hand.actor === table.me || (online && hand.waiting?.type === "draw"))
+  const onDeck = next.bomb
   return (
     <main className="table" data-felt={table.felt} data-deck={table.deckStyle}>
       <header>
@@ -102,9 +117,17 @@ export function Table({
       </header>
       <div className="strip row apart">
         <div className="row">
-          <b>{opts.game === games[0] ? "NL Hold’em" : opts.game}</b>
+          <b>
+            {opts.game === games[0]
+              ? "NL Hold’em"
+              : drawGame(opts.game)
+                ? "PL " + opts.game
+                : opts.game}
+          </b>
           <span>
-            {money(opts.sb)} / {money(opts.bb)}
+            {(live ? hand.bomb : onDeck)
+              ? "Bomb · " + money(opts.ante) + " each"
+              : money(opts.sb) + " / " + money(opts.bb)}
           </span>
           <small>{hand ? "Hand #" + hand.num : "Play chips only"}</small>
           {!!table.next.timer && (
@@ -117,7 +140,12 @@ export function Table({
         <div className="row">
           {live && (
             <small>
-              Next · {table.next.game} · {money(table.next.sb)} / {money(table.next.bb)}
+              Next · {next.game} ·{" "}
+              {onDeck
+                ? next.double
+                  ? "Double bomb"
+                  : "Bomb pot"
+                : money(table.next.sb) + " / " + money(table.next.bb)}
             </small>
           )}
           {host ? (
@@ -129,6 +157,11 @@ export function Table({
                 </button>
               )}
               <button
+                title={
+                  onDeck
+                    ? "Skip this bomb pot without changing the schedule"
+                    : "Make just the next hand a bomb pot"
+                }
                 className={onDeck ? "on" : ""}
                 onClick={() =>
                   send({
@@ -136,14 +169,18 @@ export function Table({
                     num: table.num,
                     config: {
                       ...table.next,
-                      bomb: !onDeck,
-                      bombEvery: onDeck && !table.next.bomb ? 0 : table.next.bombEvery,
+                      bomb: !onDeck && !scheduled,
+                      skipBomb: onDeck && scheduled,
                     },
                   })
                 }
               >
                 <Bomb />
-                {onDeck ? "Bomb next · " + money(table.next.ante) : "Bomb next"}
+                {onDeck
+                  ? "Skip bomb · " + money(table.next.ante)
+                  : table.next.skipBomb
+                    ? "Restore bomb"
+                    : "Bomb next"}
               </button>
               {live && (
                 <button className="negative" onClick={() => open("void")}>
@@ -186,11 +223,11 @@ export function Table({
             <Odds hand={hand} table={table} />
           </EquityBoundary>
         )}
-        {opts.straddle && <small>Straddle</small>}
+        {opts.straddle && !(live ? hand.bomb : onDeck) && <small>Straddle</small>}
         {!!opts.forced && <small>Ante {money(opts.forced)}</small>}
         {!!opts.seven && opts.game === games[0] && <small>7–2 · {money(opts.seven)}</small>}
         {!!opts.stand && <small>Stand Up · {money(opts.stand)}</small>}
-        {table.next.rabbit && (
+        {!drawGame(opts.game) && table.next.rabbit && (
           <small title="Unplayed cards are shown after a hand ends before the river">
             Rabbit hunt on
           </small>
@@ -246,7 +283,16 @@ export function Table({
         </div>
       ) : (
         <div className="console">
-          {hand && <Personal hand={hand} me={table.me} send={send} />}
+          {hand && (
+            <Personal
+              hand={hand}
+              me={table.me}
+              send={send}
+              drawing={drawing}
+              queue={queue}
+              busy={busy || !online}
+            />
+          )}
           {table.pause ? (
             <div className="row run">
               <strong>{table.pause}</strong>
@@ -260,20 +306,23 @@ export function Table({
                   </button>
                   {table.pause === "Turn expired" && hand && (
                     <button onClick={() => send({ type: "timeout", seq: hand.seq, num: hand.num })}>
-                      Check or fold
+                      {hand.phase === "draw" ? "Stand pat" : "Check or fold"}
                     </button>
                   )}
                 </>
               )}
             </div>
-          ) : hand?.phase === "run" ? (
+          ) : drawing ? null : hand?.phase === "run" ? (
             <Runouts hand={hand} host={host} send={send} />
+          ) : online && (hand?.waiting?.type === "play" || queue.ready) ? (
+            <PreActions table={table} queue={queue} />
           ) : hand?.legal ? (
             <Actions key={hand.num + "-" + hand.seq} table={table} send={send} busy={busy} />
           ) : live ? (
             <div className="wait">
               {hand.seats.some((seat) => seat.id === table.me)
-                ? table.players.find((player) => player.id === hand.actor)?.name + " to act"
+                ? table.players.find((player) => player.id === hand.actor)?.name +
+                  (hand.phase === "draw" ? " to draw" : " to act")
                 : "Waiting for the next hand"}
             </div>
           ) : host ? (

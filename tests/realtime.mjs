@@ -147,6 +147,9 @@ async function poker() {
     checkHand(dealt, table.me)
     const pushed = await guest.event("state", (s) => s.hand?.num === dealt.num)
     checkHand(pushed, seat.me)
+    const waiting = dealt.hand.legal ? pushed : dealt
+    assert.deepEqual(waiting.hand.waiting, { type: "play", high: 100, call: 0 })
+    assert.equal(waiting.hand.legal, null)
     checkHand(await viewer.event("state", (s) => s.hand?.num === dealt.num), "")
 
     guest.close()
@@ -248,8 +251,97 @@ async function isolation() {
   )
 }
 
+async function tripleDrawGame(game, size, bomb = false) {
+  const key = fresh(),
+    other = fresh()
+  const table = await post("create", {
+    key,
+    owner,
+    name: "Host",
+    config: { ...defaultConfig, game, bomb, double: bomb },
+  })
+  const host = await connect("table", key, table.code)
+  const guest = await connect("table", other, table.code)
+  const watcher = await connect("table", fresh(), table.code)
+  await watcher.call("watch")
+  const seat = await guest.call("join", { name: "Guest", position: 1 })
+  await host.call("stacks", { stacks: { [seat.me]: 10000, [table.me]: 10000 } })
+  let state = await host.call("deal", { num: 0 })
+  assert.equal(state.hand.bomb, bomb)
+  assert.equal(state.hand.phase, bomb ? "draw" : "play")
+  assert.deepEqual(state.hand.boards, [])
+  if (bomb) {
+    assert.equal(state.hand.pot, 400)
+    assert.ok(state.hand.seats.every((seat) => seat.paid === 200 && seat.bet === 0))
+  }
+  const peers = new Map([
+    [table.me, host],
+    [seat.me, guest],
+  ])
+  let draws = 0,
+    moves = 0
+  while (state.hand.phase !== "done") {
+    const { actor, num, seq, phase } = state.hand
+    const peer = peers.get(actor)
+    const mine = await peer.call("sync")
+    const own = mine.hand.seats.find((player) => player.id === actor)
+    assert.equal(own.cards.length, size)
+    assert.ok(own.cards.every((card) => card >= 0))
+    const spectator = await watcher.event("state", (update) => update.hand?.seq === seq)
+    assert.equal(spectator.hand.waiting, null)
+    if (phase === "draw" && draws % 2 === 0) {
+      const other = peer === host ? guest : host
+      const waiting = await other.call("sync")
+      assert.deepEqual(waiting.hand.waiting, { type: "draw" })
+      assert.equal(waiting.hand.legal, null)
+    }
+    assert.ok(spectator.hand.seats.every((player) => !("discarded" in player)))
+    assert.ok(!("discards" in spectator.hand) && !("deck" in spectator.hand))
+    assert.ok(spectator.hand.seats.every((player) => player.cards.every((card) => card === -1)))
+    if (phase === "draw") {
+      assert.equal(mine.hand.legal, null)
+      const choices = draws % 2 === 0 ? [0, size - 1] : []
+      state = await peer.call("draw", { num, seq, choices })
+      const changed = state.hand.seats.find((player) => player.id === actor)
+      assert.ok(
+        own.cards.every(
+          (card, index) => (changed.cards[index] !== card) === choices.includes(index),
+        ),
+      )
+      await peer.call("draw", { num, seq, choices }, 400)
+      draws++
+    } else {
+      state = await peer.call("act", { num, seq, kind: mine.hand.legal.call ? "call" : "check" })
+      moves++
+    }
+    assert.ok(draws <= 6 && moves <= 8)
+  }
+  assert.equal(draws, 6)
+  assert.equal(moves, bomb ? 6 : 8)
+  assert.equal(
+    state.players.reduce((sum, player) => sum + player.stack, 0),
+    20000,
+  )
+  assert.ok(
+    state.hand.seats
+      .filter((player) => player.prize)
+      .every((player) => player.shown.every(Boolean)),
+  )
+  await host.call("close")
+  console.log(
+    "PASS pot-limit " +
+      game +
+      (bomb ? " bomb" : "") +
+      " WebSocket draws, stand pat, privacy and payouts",
+  )
+}
+
 try {
   await poker()
+  await tripleDrawGame("Badugi", 4)
+  await tripleDrawGame("2–7 Triple Draw", 5)
+  await tripleDrawGame("Badugi", 4, true)
+  await tripleDrawGame("2–7 Triple Draw", 5, true)
   await blackjack()
   await isolation()
   console.log(

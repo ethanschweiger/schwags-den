@@ -265,6 +265,7 @@ export function usePokerSession(code: string) {
     open,
     busy,
     toast,
+    notify,
     online,
     watchName,
     send,

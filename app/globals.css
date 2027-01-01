@@ -355,7 +355,7 @@ input::placeholder {
 }
 .games {
   margin-top: 10px;
-  grid-template-columns: 1.25fr repeat(3, 1fr);
+  grid-template-columns: 1.25fr repeat(3, 1fr) 1.25fr;
   gap: 8px;
 }
 .games button {
@@ -2201,4 +2201,128 @@ nav .avatar {
   display: block;
   color: var(--muted);
   margin-top: 4px;
+}
+
+.drawTrack,
+.drawControls,
+.drawPrompt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.drawTrack span {
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: #d2d9ec;
+  background: #080d225c;
+  border: 1px solid #ffffff26;
+}
+.drawTrack .complete {
+  color: var(--lime);
+  border-color: #c7f68188;
+}
+.drawTrack .active {
+  background: var(--lime);
+  color: #162226;
+}
+.drawControls {
+  gap: 32px;
+}
+.drawPrompt {
+  flex-direction: column;
+}
+.drawPrompt .primary {
+  min-width: 142px;
+}
+.owncards .drawCard span:last-child:not(.card) {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.25;
+  font-size: 0.77rem;
+  color: #b0bbdb;
+}
+.owncards .drawCard[aria-pressed="true"] {
+  transform: translateY(-6px);
+}
+.owncards .drawCard[aria-pressed="true"] span:last-child:not(.card) {
+  color: var(--lime);
+  font-weight: 800;
+}
+@media (max-width: 680px) {
+  .drawControls {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .drawControls .owncards {
+    --face: min(17vw, 68px);
+  }
+  .drawTrack {
+    gap: 3px;
+  }
+  .drawTrack span {
+    font-size: 0.68rem;
+    padding: 4px 6px;
+  }
+}
+@media (max-width: 480px) {
+  .games {
+    gap: 4px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .games button {
+    grid-column: span 2;
+  }
+  .games button:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+.preActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 77px;
+  max-width: 100%;
+}
+.preActions .row {
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.preActions button,
+.queueDraw {
+  min-width: 132px;
+  min-height: 48px;
+  padding: 0 14px;
+  background: var(--panel);
+  border-color: #505978;
+}
+.preActions svg {
+  width: 17px;
+  color: var(--muted);
+}
+.preActions button[aria-pressed="true"],
+.preActions .queued,
+.queueDraw[aria-pressed="true"] {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: #283a33;
+}
+.preActions [aria-pressed="true"] svg {
+  color: inherit;
+  stroke-width: 3;
+}
+@media (max-width: 480px) {
+  .preActions button,
+  .queueDraw {
+    min-width: 112px;
+    font-size: 0.88rem;
+    padding: 0 10px;
+    gap: 6px;
+  }
 }

@@ -22,6 +22,7 @@ function RoomPage({ code }: { code: string }) {
     open,
     busy,
     toast,
+    notify,
     online,
     watchName,
     send,
@@ -39,6 +40,8 @@ function RoomPage({ code }: { code: string }) {
             table={table}
             watchName={watchName}
             busy={busy}
+            online={online}
+            notify={notify}
             send={send}
             open={open}
             offset={offset}

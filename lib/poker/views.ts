@@ -1,6 +1,17 @@
+import { drawValue } from "./draw.ts"
+import { drawGame } from "../shared.ts"
 import { describe } from "../cards.ts"
 import { legal } from "./betting.ts"
-import { type Room, member, check, type Player, pot, available, funded } from "./model.ts"
+import {
+  type Room,
+  type Hand,
+  member,
+  check,
+  type Player,
+  pot,
+  available,
+  funded,
+} from "./model.ts"
 import { pots } from "./settlement.ts"
 
 export function view(room: Room, key: string, rev: number) {
@@ -11,6 +22,24 @@ export function watch(room: Room, rev: number, knownRev?: number) {
   check(!room.closed, "This table has closed.")
   if (knownRev === rev) return { same: true, now: Date.now() }
   return tableView(room, null, rev)
+}
+
+// Only the waiting player needs a price. The biggest visible bet can be
+// below the price to call when a blind was short.
+function waitingTurn(hand: Hand, viewer: Player | null) {
+  if (!viewer || viewer.gone) return null
+  const index = hand.seats.findIndex((seat) => seat.id === viewer.id)
+  if (index < 0 || index === hand.actor || hand.seats[index].fold) return null
+  if (hand.phase === "draw") {
+    // Draws go once around the table, ending with the button at index zero.
+    const position = (seat: number) => seat || hand.seats.length
+    return position(index) > position(hand.actor) ? { type: "draw" as const } : null
+  }
+  if (hand.phase !== "play" || !viewer.stack) return null
+  const seat = hand.seats[index]
+  const due = Math.max(0, hand.high - seat.bet)
+  if (!due && seat.last >= 0) return null
+  return { type: "play" as const, high: hand.high, call: Math.min(viewer.stack, due) }
 }
 
 function tableView(room: Room, viewer: Player | null, rev: number) {
@@ -38,8 +67,12 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
     seq: currentHand.seq,
     pot: pot(currentHand) - currentHand.seats.reduce((sum, seat) => sum + seat.refund, 0),
     summary: currentHand.summary,
+    waiting: room.pause ? null : waitingTurn(currentHand, viewer),
     legal:
-      viewer && !room.pause && currentHand.seats[currentHand.actor]?.id === viewer.id
+      viewer &&
+      currentHand.phase === "play" &&
+      !room.pause &&
+      currentHand.seats[currentHand.actor]?.id === viewer.id
         ? legal(room)
         : null,
     seats: currentHand.seats.map((seat) => ({
@@ -54,12 +87,14 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
       cards: seat.cards.map((card, i) => (seat.id === viewer?.id || seat.shown[i] ? card : -1)),
       descriptions:
         seat.id === viewer?.id
-          ? currentHand.boards.map((board) =>
-              describe(
-                seat.cards,
-                currentHand.rabbit ? board.slice(0, [0, 3, 4, 5][currentHand.street]) : board,
-              ),
-            )
+          ? drawGame(currentHand.options.game)
+            ? [drawValue(currentHand.options.game, seat.cards).description]
+            : currentHand.boards.map((board) =>
+                describe(
+                  seat.cards,
+                  currentHand.rabbit ? board.slice(0, [0, 3, 4, 5][currentHand.street]) : board,
+                ),
+              )
           : [],
     })),
   }
@@ -81,6 +116,8 @@ function tableView(room: Room, viewer: Player | null, rev: number) {
     hand,
     num: room.num,
     completed: room.completed,
+    progress: room.progress,
+    orbitSize: room.orbitSize,
     host: room.players[0].id,
     me: viewer?.id ?? "",
     spectator: viewer === null,
